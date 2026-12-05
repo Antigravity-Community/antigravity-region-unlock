@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agu — Antigravity region-unlock CLI.
+"""agu - Antigravity region-unlock CLI.
 
   agu status                 show targets and patch state
   agu patch   [--proxy]      L1 string-patch the Go binaries (--proxy: also AG_LS_PROXY)
@@ -35,7 +35,7 @@ def cmd_status(_):
         proxy = " +AG_LS_PROXY" if st.proxy_route else ""
         print(f"  {st.note:>12}  {tag}{proxy}  {p}")
     if not any_bin:
-        print("  (none found — is Antigravity installed?)")
+        print("  (none found - is Antigravity installed?)")
     for a in tg["app"]:
         ap = discovery.asar_in(a.path)
         if ap:
@@ -89,7 +89,7 @@ def cmd_doctor(_):
         print(f"  {host}: {ip}  ({ms if ms is not None else 'unreachable'}s)  [{src}, {len(ips)} cand]")
     print("\nNote: a TCP probe cannot see the region gate (every exit answers 401/400).")
     print("Only `agu verify` (the client's own log) proves the account actually works.")
-    print("In a blocked region, DoH/system DNS both fail or lie — Layer 2 needs a")
+    print("In a blocked region, DoH/system DNS both fail or lie - Layer 2 needs a")
     print("permitted-region exit: `agu proxy http://host:port` (patched with --proxy).")
     return 0
 

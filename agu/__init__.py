@@ -1,4 +1,4 @@
-"""Antigravity Region Unlock — unified local/network gate bypass toolkit.
+"""Antigravity Region Unlock - unified local/network gate bypass toolkit.
 
 Stdlib only. Layers:
   L1  local gate   -> string-rename in the Go binaries (ineligible -> inexigible)

@@ -124,7 +124,7 @@ def patch(path: str, proxy_route: bool = False, resign: bool = True) -> State:
             _replace_all(data, frm, to)
 
     if len(data) != size0:  # cannot happen; guard against a future bad RENAME
-        raise AssertionError("length changed — refusing to write")
+        raise AssertionError("length changed - refusing to write")
 
     if not any(counts.values()) and not proxy_route:
         return status(path)  # nothing matched (unsupported build)

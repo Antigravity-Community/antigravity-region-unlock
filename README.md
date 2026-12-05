@@ -1,5 +1,5 @@
 > [!NOTE]
->This repository is a **clean-room, stdlib-only toolkit** that reproduces the working core of nine open-source Antigravity region-lock projects in one auditable Python package (`agu`, ~1.1k LOC). It patches only **local installation artifacts** on your own machine — it talks to no Google endpoint itself, installs no certificates, and every change is byte-exact reversible.
+>This repository is a **clean-room, stdlib-only toolkit** that reproduces the working core of nine open-source Antigravity region-lock projects in one auditable Python package (`agu`, ~1.1k LOC). It patches only **local installation artifacts** on your own machine - it talks to no Google endpoint itself, installs no certificates, and every change is byte-exact reversible.
 
 # Antigravity Region Unlock (`agu`)
 
@@ -7,9 +7,9 @@
 
 | Layer | Symptom it fixes | Technique |
 |---|---|---|
-| **L1 — local eligibility gate** | `Unable to verify account eligibility` / `Eligibility check failed` | same-length string rename inside the Go `language_server` (`ineligible` → `inexigible`) |
-| **L2 — server region gate** | `User location is not supported for the API use` (HTTP 400 by source IP) | route only the three gate hostnames through a permitted-region exit (hosts pin / HTTP proxy / Windows NRPT) |
-| **UI — localization** | English-only interface | guarded DOM translator injected into the Electron renderer |
+| **L1 - local eligibility gate** | `Unable to verify account eligibility` / `Eligibility check failed` | same-length string rename inside the Go `language_server` (`ineligible` → `inexigible`) |
+| **L2 - server region gate** | `User location is not supported for the API use` (HTTP 400 by source IP) | route only the three gate hostnames through a permitted-region exit (hosts pin / HTTP proxy / Windows NRPT) |
+| **UI - localization** | English-only interface | guarded DOM translator injected into the Electron renderer |
 
 Nothing here fabricates a result: `agu verify` reads the **client's own log** for the real verdict.
 
@@ -17,7 +17,7 @@ Nothing here fabricates a result: `agu verify` reads the **client's own log** fo
 
 ## Why the two gates are separate (and why L2 is not a patch)
 
-**L1 is a client bug we can fix locally.** The Go binary gates the session on a protobuf field literal `ineligible`. Renaming that field name — and its Go `json:` tag — to an equal-length nonsense word means the JSON the client receives no longer carries a field it knows how to gate on. Because the replacement is **exactly the same length**, all Mach-O / PE / ELF offsets, relocations and section layout are untouched, so:
+**L1 is a client bug we can fix locally.** The Go binary gates the session on a protobuf field literal `ineligible`. Renaming that field name - and its Go `json:` tag - to an equal-length nonsense word means the JSON the client receives no longer carries a field it knows how to gate on. Because the replacement is **exactly the same length**, all Mach-O / PE / ELF offsets, relocations and section layout are untouched, so:
 
 - the binary still loads and runs,
 - `agu restore` rewinds to a **byte-identical** original,
@@ -29,7 +29,7 @@ Nothing here fabricates a result: `agu verify` reads the **client's own log** fo
 2. an HTTP proxy the `language_server` is pointed at via a renamed 11-char env var `AG_LS_PROXY` (`agu proxy http://host:port`),
 3. a Windows NRPT rule (no root, no hosts edit).
 
-A plain TCP probe **cannot** see this gate (every exit answers 401/400). Only the client's own log proves it — that is what `agu verify` reads.
+A plain TCP probe **cannot** see this gate (every exit answers 401/400). Only the client's own log proves it - that is what `agu verify` reads.
 
 ---
 
@@ -72,7 +72,7 @@ Patchable Go binaries:
       asar          /Applications/Antigravity.app/Contents/Resources/app.asar  -> original
 ```
 
-## Source map — what was folded in
+## Source map - what was folded in
 
 | Upstream repo | Technique borrowed | Layer here |
 |---|---|---|
@@ -125,4 +125,4 @@ The suite is assert-based, stdlib-only, and covers the four invariants that matt
 
 ## Disclaimer
 
-This is a third-party tool for bypassing a **regional restriction on a client you already own and have licensed**. It does not unlock paid features, grant access to data you were not entitled to, or defeat authentication — it only removes a location check and offers UI localization. Use it only where you accept the consequences under the provider's Terms of Service. Provided **as-is**, no warranty; you are responsible for your own installation.
+This is a third-party tool for bypassing a **regional restriction on a client you already own and have licensed**. It does not unlock paid features, grant access to data you were not entitled to, or defeat authentication - it only removes a location check and offers UI localization. Use it only where you accept the consequences under the provider's Terms of Service. Provided **as-is**, no warranty; you are responsible for your own installation.
