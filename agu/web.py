@@ -628,8 +628,11 @@ def _render_html(token: str, lang: str) -> str:
           <div class="opt-desc">Patch Antigravity VS Code extension eligibility gate.</div>
         </div>
         <div class="opt-item">
-          <button onclick="act('localize')">{i18n.tr("web_localize", lang)}</button>
-          <div class="opt-desc">Inject Persian DOM translator into Antigravity app.asar.</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="uiLocLang" aria-label="Antigravity UI Language" style="flex:1;min-width:110px;">{lang_options}</select>
+            <button onclick="localizeUi()">{i18n.tr("web_localize", lang)}</button>
+          </div>
+          <div class="opt-desc">Translate Antigravity UI (app.asar) to the selected language (auto-RTL for fa/ar/ps).</div>
         </div>
         <div class="opt-item">
           <button onclick="act('unlocalize')">{i18n.tr("web_unlocalize", lang)}</button>
@@ -756,6 +759,16 @@ async function refresh() {{
 async function act(name) {{
   log(L.web_running_action + ' ' + name + '...');
   const r = await api('/api/action', {{ action: name }});
+  log(r);
+  await refresh();
+}}
+
+async function localizeUi() {{
+  const el = document.getElementById('uiLocLang');
+  const sel = el ? el.value : LANG;
+  if (sel === 'en') return act('unlocalize');
+  log(L.web_running_action + ' localize (' + sel + ')...');
+  const r = await api('/api/action', {{ action: 'localize', ui_lang: sel }});
   log(r);
   await refresh();
 }}
@@ -1077,7 +1090,15 @@ def _handle_action(action: str, lang: str = "en") -> dict:
         if not os.path.exists(bak):
             shutil.copy2(ap, bak)
         ui_lang = str(data.get("ui_lang") or lang or "fa").lower()
-        if ui_lang not in ("fa", "ar"):
+        if ui_lang == "en":
+            bak = ap + ".orig"
+            if os.path.exists(bak):
+                shutil.copy2(bak, ap)
+                localizer._sync_asar_integrity(ap)
+                localizer._clear_preload_cache()
+                return {"ok": True, "detail": f"restored from {bak}"}
+            return localizer.restore(ap)
+        if ui_lang not in localizer.SUPPORTED_LANGS:
             ui_lang = "fa"
         dict_path = os.path.join(os.path.dirname(__file__), "..", "assets", f"{ui_lang}.json")
         res = localizer.apply(ap, dict_path, lang=ui_lang)

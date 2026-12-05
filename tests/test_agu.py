@@ -110,6 +110,33 @@ def test_localizer_syncs_asar_integrity():
         assert pl2["ElectronAsarIntegrity"]["Resources/app.asar"]["hash"] == localizer._asar_header_sha256(ap)
 
 
+def test_localizer_all_languages_and_web_selector():
+    assets_dir = os.path.join(os.path.dirname(__file__), "..", "assets")
+    for code in localizer.SUPPORTED_LANGS:
+        p = os.path.join(assets_dir, f"{code}.json")
+        assert os.path.isfile(p), f"missing {p}"
+        d = json.load(open(p, encoding="utf-8"))
+        assert len(d) >= 150, code
+        payload = localizer._payload(d, lang=code)
+        if code in localizer.RTL_LANGS:
+            assert b"setAttribute('dir','rtl')" in payload, code
+        else:
+            assert b"setAttribute('dir','rtl')" not in payload, code
+        if shutil.which("node"):
+            with tempfile.NamedTemporaryFile(suffix=".js", delete=False) as f:
+                f.write(payload)
+                tmp_js = f.name
+            try:
+                r = subprocess.run(["node", "--check", tmp_js], capture_output=True, text=True)
+                assert r.returncode == 0, f"{code}: {r.stderr}"
+            finally:
+                os.unlink(tmp_js)
+    html = web._render_html("tok", "en")
+    assert 'id="uiLocLang"' in html
+    for code in i18n.LANGS:
+        assert f'value="{code}"' in html, code
+
+
 def test_ui_width_and_components():
     colored = "\033[32mOK\033[0m"
     assert ui.strip_ansi(colored) == "OK"

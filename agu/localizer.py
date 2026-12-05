@@ -20,19 +20,28 @@ TERM = b"}catch(e){}})();\n"
 _LEGACY_BUGGY_TERM = b"}}catch(e){}})();\n"
 
 
+RTL_LANGS = frozenset({"fa", "ar", "ps"})
+SUPPORTED_LANGS = ("fa", "ar", "ps", "ru", "be", "ko", "es", "zh")
+
+_PATTERN_TPLS = {
+    "fa": ("نمایش $1 مورد دیگر", "$1 دقیقه پیش", "$1 ساعت پیش", "$1 روز پیش", "$1 ماه", "$1 هفته", "$1 روز", "$1 ساعت", "$1 دقیقه", "$1 فایل تغییر کرد", "مدت انجام: $1"),
+    "ar": ("عرض $1 المزيد", "منذ $1 د", "منذ $1 س", "منذ $1 ي", "$1 ش", "$1 أ", "$1 ي", "$1 س", "$1 د", "تم تغيير $1 ملف", "استغرق $1"),
+    "ps": ("$1 نور ښودل", "$1 دقیقې مخکې", "$1 ساعته مخکې", "$1 ورځې مخکې", "$1 میاشت", "$1 اونۍ", "$1 ورځ", "$1 ساعت", "$1 دقیقه", "$1 فایلونه بدل شول", "موده: $1"),
+    "ru": ("Показать ещё $1", "$1 мин. назад", "$1 ч. назад", "$1 дн. назад", "$1 мес.", "$1 нед.", "$1 д.", "$1 ч.", "$1 м.", "Изменено файлов: $1", "Время работы: $1"),
+    "be": ("Паказаць яшчэ $1", "$1 хв. таму", "$1 гадз. таму", "$1 дз. таму", "$1 мес.", "$1 тыд.", "$1 дз.", "$1 гадз.", "$1 хв.", "Зменена файлаў: $1", "Час працы: $1"),
+    "ko": ("$1개 더 보기", "$1분 전", "$1시간 전", "$1일 전", "$1개월", "$1주", "$1일", "$1시간", "$1분", "$1개 파일 변경됨", "작업 시간: $1"),
+    "es": ("Mostrar $1 más", "hace $1 min", "hace $1 h", "hace $1 d", "$1 mes", "$1 sem", "$1 d", "$1 h", "$1 min", "$1 archivos modificados", "Duración: $1"),
+    "zh": ("显示另外 $1 项", "$1 分钟前", "$1 小时前", "$1 天前", "$1个月", "$1周", "$1天", "$1小时", "$1分钟", "$1 个文件已更改", "耗时: $1"),
+}
+
+
 def _payload(dictionary: dict, lang: str = "fa") -> bytes:
-    is_ar = lang == "ar"
-    show_more_tpl = "عرض $1 المزيد" if is_ar else "نمایش $1 مورد دیگر"
-    ago_m = "منذ $1 د" if is_ar else "$1 دقیقه پیش"
-    ago_h = "منذ $1 س" if is_ar else "$1 ساعت پیش"
-    ago_d = "منذ $1 ي" if is_ar else "$1 روز پیش"
-    short_mo = "$1 ش" if is_ar else "$1 ماه"
-    short_w = "$1 أ" if is_ar else "$1 هفته"
-    short_d = "$1 ي" if is_ar else "$1 روز"
-    short_h = "$1 س" if is_ar else "$1 ساعت"
-    short_m = "$1 د" if is_ar else "$1 دقیقه"
-    files_changed_tpl = "تم تغيير $1 ملف" if is_ar else "$1 فایل تغییر کرد"
-    worked_for_tpl = "استغرق $1" if is_ar else "مدت انجام: $1"
+    is_rtl = lang in RTL_LANGS
+    (
+        show_more_tpl, ago_m, ago_h, ago_d,
+        short_mo, short_w, short_d, short_h, short_m,
+        files_changed_tpl, worked_for_tpl,
+    ) = _PATTERN_TPLS.get(lang, _PATTERN_TPLS["fa"])
     css = (
         ":root{--font-sans:'Vazirmatn','Vazirmatn UI',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif!important;}"
         "html[dir='rtl'] *:not(code):not(pre):not(kbd):not(samp):not(.monaco-editor):not([class*='font-mono']):not([class*='material-symbols']):not(.codicon):not([class*='lucide']):not(svg):not(path){"
@@ -46,6 +55,7 @@ def _payload(dictionary: dict, lang: str = "fa") -> bytes:
         "html[dir='rtl'] p,html[dir='rtl'] h1,html[dir='rtl'] h2,html[dir='rtl'] h3{unicode-bidi:plaintext;text-align:start;}"
         "html[dir='rtl'] [role='dialog'] button[aria-label='بستن'],"
         "html[dir='rtl'] [role='dialog'] button[aria-label='إغلاق'],"
+        "html[dir='rtl'] [role='dialog'] button[aria-label='تړل'],"
         "html[dir='rtl'] [role='dialog'] button[aria-label='Close']{right:auto!important;left:12px!important;}"
         "html[dir='rtl'] .tabular-nums{direction:ltr!important;unicode-bidi:isolate!important;}"
         "html[dir='rtl'] .border-r{border-right-width:0!important;border-left-width:1px!important;}"
@@ -55,13 +65,28 @@ def _payload(dictionary: dict, lang: str = "fa") -> bytes:
         "html[dir='rtl'] .pl-7{padding-left:.5rem!important;padding-right:1.75rem!important;}"
         "html[dir='rtl'] .pl-8{padding-left:.5rem!important;padding-right:2rem!important;}"
         "html[dir='rtl'] aside,html[dir='rtl'] nav{padding-inline:8px!important;}"
+    ) if is_rtl else ""
+    rtl_fn = (
+        "function applyRtl(){"
+        "var de=document.documentElement;"
+        "if(de){if(de.getAttribute('dir')!=='rtl')de.setAttribute('dir','rtl');"
+        "if(de.getAttribute('lang')!==L)de.setAttribute('lang',L);}"
+        "if(document.body&&document.body.dir!=='rtl')document.body.dir='rtl';"
+        "var hd=document.head||de;"
+        "if(hd&&!document.getElementById('agu-vazir-font')){"
+        "var lk=document.createElement('link');lk.id='agu-vazir-font';lk.rel='stylesheet';lk.href=FURL;hd.appendChild(lk);}"
+        "if(hd&&!document.getElementById('agu-rtl-style')){"
+        "var st=document.createElement('style');st.id='agu-rtl-style';st.textContent=CSS;hd.appendChild(st);}}"
+    ) if is_rtl else (
+        "function applyRtl(){"
+        "var de=document.documentElement;"
+        "if(de&&de.getAttribute('lang')!==L)de.setAttribute('lang',L);}"
     )
     js = (
         "var D=" + json.dumps(dictionary, ensure_ascii=False) + ";"
         "var L=" + json.dumps(lang) + ";"
-        "var CSS=" + json.dumps(css) + ";"
-        "var FURL='https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap';"
-        "function tr(t){"
+        + ("var CSS=" + json.dumps(css) + ";var FURL='https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap';" if is_rtl else "")
+        + "function tr(t){"
         "if(!t)return t;"
         "var k=t.trim();"
         "if(!k)return t;"
@@ -89,16 +114,7 @@ def _payload(dictionary: dict, lang: str = "fa") -> bytes:
         "m=k.match(/^(\\d+)m$/i);"
         "if(m)return " + json.dumps(short_m, ensure_ascii=False) + ".replace('$1',m[1]);"
         "return t;}"
-        "function applyRtl(){"
-        "var de=document.documentElement;"
-        "if(de){if(de.getAttribute('dir')!=='rtl')de.setAttribute('dir','rtl');"
-        "if(de.getAttribute('lang')!==L)de.setAttribute('lang',L);}"
-        "if(document.body&&document.body.dir!=='rtl')document.body.dir='rtl';"
-        "var hd=document.head||de;"
-        "if(hd&&!document.getElementById('agu-vazir-font')){"
-        "var lk=document.createElement('link');lk.id='agu-vazir-font';lk.rel='stylesheet';lk.href=FURL;hd.appendChild(lk);}"
-        "if(hd&&!document.getElementById('agu-rtl-style')){"
-        "var st=document.createElement('style');st.id='agu-rtl-style';st.textContent=CSS;hd.appendChild(st);}}"
+        + rtl_fn +
         "var busy=false;"
         "function trAttr(el){"
         "var attrs=['placeholder','data-placeholder','title','aria-label'];"
@@ -208,7 +224,7 @@ def apply(asar_path: str, dictionary_path: str, lang: str | None = None) -> dict
     dictionary = json.load(open(dictionary_path, encoding="utf-8"))
     if not lang:
         base = os.path.splitext(os.path.basename(dictionary_path))[0].lower()
-        lang = base if base in ("fa", "ar") else "fa"
+        lang = base if base in SUPPORTED_LANGS else "fa"
     payload = _payload(dictionary, lang=lang)
     a = Asar.load(asar_path)
     pre = a.read(PRELOAD)
