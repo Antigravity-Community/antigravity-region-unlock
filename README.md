@@ -1,19 +1,25 @@
 **[English](README.md)** | [فارسی](README.fa.md) | [Русский](README.ru.md) | [Беларуская](README.be.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md) | [پښتو](README.ps.md)
 
+> [!IMPORTANT]
+> **Verified on Antigravity `v2.38.0`** (macOS, Windows, Linux) — L1 binary/IDE patching, L2 proxy routing, UI localization, and multi-account OAuth + live quota monitoring are tested and working on **Antigravity 2.38.0**.
+
 > [!NOTE]
->This repository is a **clean-room, stdlib-only toolkit** that reproduces the working core of nine open-source Antigravity region-lock projects in one auditable Python package (`agu`, ~1.1k LOC). It patches only **local installation artifacts** on your own machine - it talks to no Google endpoint itself, installs no certificates, and every change is byte-exact reversible.
+> This repository is a **clean-room, stdlib-only toolkit** (`agu`) with zero external dependencies (`pip install` not required). It patches only **local installation artifacts** on your own machine, installs no root CA certificates, and every patch is reversible.
 
 # Antigravity Region Unlock (`agu`)
 
 ![Antigravity Region Unlock Control Center](assets/dashboard.png)
 
-`agu` removes the two independent gates that make the Antigravity desktop client refuse to work outside a permitted region, plus an optional UI localization layer. Each layer is **toggleable and reversible**.
+`agu` removes the regional gates in the Antigravity desktop client, IDE, and VS Code extension, and adds a full **Control Center (Web Dashboard + TUI + CLI)** with **Google OAuth multi-account login, 1-click account switching, live 5h/weekly quota bars, SmartDNS proxy relay, auto-repatch watcher, and 9-language UI**.
 
-| Layer | Symptom it fixes | Technique |
+| Layer / Feature | What it solves | Technique |
 |---|---|---|
-| **L1 - local eligibility gate** | `Unable to verify account eligibility` / `Eligibility check failed` | same-length string rename inside the Go `language_server` (`ineligible` → `inexigible`) |
-| **L2 - server region gate** | `User location is not supported for the API use` (HTTP 400 by source IP) | route only the three gate hostnames through a permitted-region exit (hosts pin / HTTP proxy / Windows NRPT) |
-| **UI - localization** | English-only interface | guarded DOM translator injected into the Electron renderer |
+| **L1 — Local Eligibility Gate** | `Unable to verify account eligibility` / `Eligibility check failed` | Same-length string patch in Go `language_server` (`ineligible` → `inexigible`), plus `agu ide` (`main.js`) & `agu vscode` (`extension.js`) |
+| **L2 — Server Region Gate** | `User location is not supported for the API use` (HTTP 400 by IP) | Route only the 3 gate hostnames via `/etc/hosts` pin (`agu hosts`), `AG_LS_PROXY` (`agu proxy`), built-in SmartDNS relay (`agu serve-proxy`), or Windows NRPT |
+| **Multi-Account & Quota** | Switching accounts & checking 5h/weekly limits | Direct Google OAuth2 PKCE login (`agu login`), profile switching (`agu accounts`), and live `retrieveUserQuotaSummary` monitor (`agu quota`) |
+| **Web Dashboard & TUI** | Visual control center without memorizing flags | Localhost CSRF-protected dashboard (`agu ui`) with visual quota bars + interactive terminal menu (`agu`) |
+| **UI Localization** | English-only Antigravity desktop UI | Guarded DOM translator injected into `app.asar` (`agu localize`) + 9-language CLI/Web UI (`en, fa, ru, be, ar, ko, es, zh, ps`) |
+| **Safe Updates & Watcher** | Updates overwrite patches | Staged update applier (`agu update --apply`) + macOS LaunchAgent watcher (`--watch-install`) for auto-repatch |
 
 Nothing here fabricates a result: `agu verify` reads the **client's own log** for the real verdict.
 
@@ -49,21 +55,63 @@ python3 -m agu status        # list installs, patch targets and current state (r
 
 Or `./agu.sh status`.
 
-## Commands
+## Commands & All Options
 
+### Global Flags (work with any command)
+- `--lang <code>` — interface language (`en`, `fa`, `ru`, `be`, `ar`, `ko`, `es`, `zh`, `ps`)
+- `--json` — emit machine-readable JSON output
+- `-q`, `--quiet` — suppress non-essential output
+- `-V`, `--version` — show `agu` version and exit
+
+### Interactive Dashboards
 ```bash
-agu status                    # list targets + patch state (read-only)
-agu patch                     # L1: same-length string patch of the Go binaries
-agu patch --proxy             # L1 + install AG_LS_PROXY route support
-agu restore                   # revert L1 (byte-exact)
-agu doctor                    # L2: resolve + probe the gate hosts (read-only plan)
-agu hosts --apply             # L2: pin the gate hosts to permitted-region IPs (needs sudo)
-agu hosts --remove            # L2: remove the pins
-agu proxy http://host:port    # L2: point language_server at a proxy (no root)
-agu localize --lang fa        # UI: inject a Persian translator into app.asar
-agu unlocalize                # UI: restore app.asar from .orig
-agu verify                    # read the client's own log for the real verdict
-agu update --apply            # install a staged update, then re-run `agu patch`
+agu                                    # open interactive terminal Control Center (TUI)
+agu ui [--port N] [--no-browser]       # open localhost Web Dashboard (accounts, quota bars, L1/L2, doctor)
+agu lang [code]                        # show or save interface language
+```
+
+### One-Shot Auto Unlock & L1 Patching
+```bash
+agu auto [--ui-lang fa]                # quit app, patch L1, localize UI, configure L2 proxy, relaunch & verify
+agu status                             # list detected apps, binaries, IDE/VS Code targets, and patch state
+agu patch [--proxy] [--no-resign] [--force]  # L1: string-patch Go binaries (--proxy adds AG_LS_PROXY route)
+agu restore [--no-resign]              # revert L1 patch (byte-exact)
+agu ide [--restore] [--path FILE]      # patch or restore Antigravity IDE main.js
+agu vscode [--restore] [--path FILE]   # patch or restore Antigravity VS Code extension
+```
+
+### L2 Network & Proxy Routing
+```bash
+agu doctor                             # resolve & TCP-probe gate hosts via DoH / system DNS (read-only)
+agu hosts [--apply | --remove]         # pin or unpin gate hosts in /etc/hosts (needs sudo/admin)
+agu proxy <url>                        # configure AG_LS_PROXY (rejects ephemeral MITM proxy URLs)
+agu serve-proxy [--port 10810] [--upstream URL]  # run local SmartDNS CONNECT relay
+agu clean-env                          # remove stale HTTPS_PROXY / HTTP_PROXY env vars
+```
+
+### Multi-Account Login, Switching & Live Quota
+```bash
+agu login [name] [--no-browser] [--no-activate]  # sign in with Google (OAuth2 PKCE) and save/activate profile
+agu accounts <scope> list|ls                     # list saved profiles (scope: cli-manager | ide)
+agu accounts <scope> login [name] [--no-browser] [--no-activate]  # OAuth login into cli-manager
+agu accounts <scope> save <name>                 # snapshot current live session as a named profile
+agu accounts <scope> switch|use <name>           # switch active account profile
+agu accounts <scope> rename <old> <new>          # rename a saved profile
+agu accounts <scope> rm|remove <name>            # delete a saved profile
+agu accounts <scope> logout                      # clear active live session for scope
+agu quota [--scope cli-manager|ide] [--name P]   # show live 5h & weekly quota + reset countdowns
+```
+
+### UI Localization, Updates & Diagnostics
+```bash
+agu localize [--ui-lang fa]            # inject DOM translator into app.asar
+agu unlocalize                         # restore pristine app.asar from .orig backup
+agu verify                             # read client logs for real gate verdict (OK / BLOCKED)
+agu logs [-n 30]                       # show recent agu diagnostic logs
+agu update [--apply]                   # install staged update & re-patch
+agu update --repatch                   # re-apply saved patches after an external update
+agu update --watch-install             # install macOS LaunchAgent to auto-repatch after updates
+agu update --watch-remove              # remove macOS auto-repatch LaunchAgent
 ```
 
 ## What `agu status` prints (real output on macOS, Antigravity 2.38.0)
@@ -117,15 +165,11 @@ agu patch
 ## Verification & tests
 
 ```bash
-python3 tests/test_agu.py
-# PASS test_rename_roundtrip
-# PASS test_hosts_idempotent
-# PASS test_asar_roundtrip
-# PASS test_localizer_inject_strip
-# all checks OK
+python3 -m unittest discover -s tests -q
+# Ran 54 tests — OK
 ```
 
-The suite is assert-based, stdlib-only, and covers the four invariants that matter: the rename is length-preserving and round-trips byte-exactly; hosts merges are idempotent; the `app.asar` header round-trips a patched file; the localizer payload never corrupts the trailing original source.
+The suite is stdlib-only and covers L1 byte-exact round-trips, idempotent hosts merging, `app.asar` round-trips, localizer injection/stripping, IDE/VS Code patching, SmartDNS relay allowlisting, i18n completeness across all 9 languages, Google OAuth PKCE login & profile lifecycle, quota parsing/issue classification, and Web Dashboard endpoints.
 
 ## Disclaimer
 

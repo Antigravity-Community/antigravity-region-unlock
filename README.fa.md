@@ -1,19 +1,25 @@
 [English](README.md) | **[فارسی](README.fa.md)** | [Русский](README.ru.md) | [Беларуская](README.be.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md) | [پښتو](README.ps.md)
 
+> [!IMPORTANT]
+> **تست‌شده و سازگار با Antigravity نسخه `2.38.0`** (مک‌اواس، ویندوز، لینوکس) — وصله‌های باینری/IDE (L1)، مسیریابی پراکسی (L2)، فارسی‌سازی رابط کاربری، ورود با گوگل و پایش زنده میزان مصرف اکانت‌ها روی **Antigravity 2.38.0** آزمایش شده و بدون مشکل کار می‌کنند.
+
 > [!NOTE]
-> این مخزن یک **جعبه‌ابزار clean-room و تنها با کتابخانه استاندارد** است که هسته کارآمد نُه پروژه متن‌باز دور‌زدن قفل منطقه‌ای Antigravity را در یک بسته پایتونی قابل‌ممیزی (`agu`، حدود ۱٬۱۰۰ خط کد) بازتولید می‌کند. فقط **فایل‌های نصب محلی** روی دستگاه خودتان را تغییر می‌دهد؛ خودش به هیچ نقطه پایانی گوگل متصل نمی‌شود، هیچ گواهی‌ای نصب نمی‌کند و هر تغییر دقیقاً بایت‌به‌بایت قابل بازگشت است.
+> این مخزن یک **جعبه‌ابزار clean-room و تنها با کتابخانه استاندارد پایتون (`agu`)** بدون هیچ وابستگی خارجی (`pip install` لازم نیست) است. فقط **فایل‌های نصب محلی** روی دستگاه خودتان را تغییر می‌دهد، هیچ گواهی ریشه‌ای نصب نمی‌کند و هر تغییر دقیقاً قابل بازگشت است.
 
 # آنلاک منطقه‌ای Antigravity (`agu`)
 
 ![مرکز کنترل آنلاک منطقه‌ای Antigravity](assets/dashboard.png)
 
-`agu` دو دروازه مستقل را که باعث می‌شوند کلاینت دسکتاپ Antigravity بیرون از منطقه مجاز کار نکند حذف می‌کند، به‌همراه یک لایه ترجمه رابط کاربری که اختیاری است. هر لایه **قابل خاموش‌کردن و قابل بازگشت** است.
+`agu` محدودیت‌های منطقه‌ای کلاینت دسکتاپ، IDE و افزونه VS Code آنتی‌گرویتی را برمی‌دارد و یک **مرکز کنترل کامل (داشبورد وب + منوی ترمینال TUI + خط فرمان CLI)** شامل **ورود چنداکانته با گوگل، سوییچ یک‌کلیکه، نوارهای زنده مصرف ۵ ساعته و هفتگی، رله SmartDNS، دیده‌بان آپدیت و رابط ۹ زبانه** ارائه می‌دهد.
 
-| لایه | علامتی که رفع می‌کند | روش |
+| لایه / قابلیت | مشکلی که حل می‌کند | روش اجرا |
 |---|---|---|
-| **L1 - دروازه احراز واجدشرایط بودن به‌صورت محلی** | `Unable to verify account eligibility` / `Eligibility check failed` | تغییر نام رشته با طول یکسان داخل `language_server` نوشته‌شده با Go (`ineligible` → `inexigible`) |
-| **L2 - دروازه منطقه سرور** | `User location is not supported for the API use` (HTTP 400 بر اساس IP مبدأ) | هدایت فقط همان سه هاست دروازه از مسیر خروجی منطقه مجاز (pin در hosts / پراکسی HTTP / NRPT ویندوز) |
-| **UI - بومی‌سازی** | رابط کاربری فقط انگلیسی | مترجم DOM محافظت‌شده که در رندرر الکترون تزریق می‌شود |
+| **L1 — دروازه احراز محلی** | `Unable to verify account eligibility` / `Eligibility check failed` | تغییر نام رشته هم‌طول در باینری Go (`ineligible` → `inexigible`) + وصله IDE (`agu ide`) و افزونه VS Code (`agu vscode`) |
+| **L2 — دروازه منطقه سرور** | `User location is not supported for the API use` (HTTP 400 بر اساس IP) | هدایت فقط ۳ هاست دروازه از طریق `hosts` (`agu hosts`)، `AG_LS_PROXY` (`agu proxy`)، رله داخلی SmartDNS (`agu serve-proxy`) یا NRPT ویندوز |
+| **مدیریت چنداکانته و مصرف** | جابه‌جایی بین اکانت‌ها و مشاهده محدودیت ۵ ساعته/هفتگی | ورود مستقیم OAuth2 گوگل (`agu login`)، سوییچ پروفایل (`agu accounts`) و پایش زنده مصرف (`agu quota`) |
+| **داشبورد وب و منوی تعاملی** | کنترل گرافیکی بدون نیاز به حفظ دستورات | داشبورد وب محلی محافظت‌شده با CSRF (`agu ui`) همراه با نوار مصرف + منوی تعاملی ترمینال (`agu`) |
+| **بومی‌سازی رابط کاربری** | رابط کاربری فقط انگلیسی | تزریق مترجم DOM فارسی در `app.asar` (`agu localize`) + پشتیبانی از ۹ زبان در ابزار (`en, fa, ru, be, ar, ko, es, zh, ps`) |
+| **آپدیت امن و دیده‌بان خودکار** | از بین رفتن وصله پس از آپدیت | نصب آپدیت دستی (`agu update --apply`) + دیده‌بان LaunchAgent در مک برای وصله خودکار (`--watch-install`) |
 
 هیچ‌چیز اینجا نتیجه ساختگی نمی‌سازد: `agu verify` برای حکم واقعی، **لاگ خود کلاینت** را می‌خواند.
 
@@ -49,21 +55,63 @@ python3 -m agu status        # فهرست نصب‌ها، هدف‌های وصل
 
 یا `./agu.sh status`.
 
-## دستورها
+## دستورها و تمامی آپشن‌ها
 
+### آپشن‌های عمومی (قابل استفاده با همه دستورات)
+- `--lang <code>` — زبان رابط (`en`, `fa`, `ru`, `be`, `ar`, `ko`, `es`, `zh`, `ps`)
+- `--json` — خروجی JSON ساختاریافته
+- `-q`, `--quiet` — کاهش خروجی‌های غیرضروری
+- `-V`, `--version` — نمایش نسخه `agu`
+
+### داشبوردها و تنظیم زبان
 ```bash
-agu status                    # فهرست هدف‌ها + وضعیت وصله (فقط خواندن)
-agu patch                     # L1: وصله رشته هم‌طول روی باینری‌های Go
-agu patch --proxy             # L1 + نصب پشتیبانی مسیر AG_LS_PROXY
-agu restore                   # بازگشت L1 (عیناً بایت‌به‌بایت)
-agu doctor                    # L2: resolve و پروب هاست‌های دروازه (نقشه فقط خواندن)
-agu hosts --apply             # L2: pin هاست‌های دروازه به IP منطقه مجاز (نیازمند sudo)
-agu hosts --remove            # L2: حذف pinها
-agu proxy http://host:port    # L2: اشاره language_server به پراکسی (بدون root)
-agu localize --lang fa        # UI: تزریق مترجم فارسی به app.asar
-agu unlocalize                # UI: بازگرداندن app.asar از فایل .orig‌
-agu verify                    # خواندن لاگ خود کلاینت برای حکم واقعی
-agu update --apply            # نصب آپدیت staged، سپس اجرای دوباره `agu patch`
+agu                                    # باز کردن مرکز کنترل تعاملی ترمینال (TUI)
+agu ui [--port N] [--no-browser]       # باز کردن داشبورد وب محلی (اکانت‌ها، نوار مصرف، L1/L2، دکتر)
+agu lang [code]                        # نمایش یا ذخیره زبان رابط
+```
+
+### آنلاک یک‌مرحله‌ای و وصله L1
+```bash
+agu auto [--ui-lang fa]                # بستن برنامه، وصله L1، فارسی‌سازی، تنظیم L2، اجرای مجدد و بررسی
+agu status                             # نمایش برنامه‌ها، باینری‌ها، وضعیت IDE/VS Code و وصله‌ها
+agu patch [--proxy] [--no-resign] [--force]  # L1: وصله باینری Go (--proxy مسیر AG_LS_PROXY را اضافه می‌کند)
+agu restore [--no-resign]              # بازگرداندن وصله L1 (بایت‌به‌بایت)
+agu ide [--restore] [--path FILE]      # وصله یا بازگردانی main.js در Antigravity IDE
+agu vscode [--restore] [--path FILE]   # وصله یا بازگردانی افزونه VS Code
+```
+
+### شبکه و پراکسی L2
+```bash
+agu doctor                             # بررسی DoH و پینگ TCP هاست‌های دروازه (فقط خواندن)
+agu hosts [--apply | --remove]         # ثبت یا حذف هاست‌های دروازه در /etc/hosts (نیازمند sudo/admin)
+agu proxy <url>                        # تنظیم AG_LS_PROXY (پراکسی‌های موقت MITM را رد می‌کند)
+agu serve-proxy [--port 10810] [--upstream URL]  # اجرای رله محلی SmartDNS CONNECT
+agu clean-env                          # پاک‌سازی متغیرهای قدیمی HTTPS_PROXY / HTTP_PROXY
+```
+
+### لاگین چنداکانته، سوییچ و میزان مصرف
+```bash
+agu login [name] [--no-browser] [--no-activate]  # ورود با گوگل (OAuth2 PKCE) و ذخیره/فعال‌سازی پروفایل
+agu accounts <scope> list|ls                     # لیست پروفایل‌های ذخیره‌شده (scope: cli-manager | ide)
+agu accounts <scope> login [name] [--no-browser] [--no-activate]  # ورود با گوگل در cli-manager
+agu accounts <scope> save <name>                 # ذخیره نشست فعلی به‌عنوان پروفایل
+agu accounts <scope> switch|use <name>           # سوییچ به اکانت دیگر
+agu accounts <scope> rename <old> <new>          # تغییر نام پروفایل
+agu accounts <scope> rm|remove <name>            # حذف پروفایل
+agu accounts <scope> logout                      # خروج از نشست فعال
+agu quota [--scope cli-manager|ide] [--name P]   # نمایش زنده مصرف ۵ ساعته، هفتگی و زمان ریست
+```
+
+### بومی‌سازی، آپدیت و عیب‌یابی
+```bash
+agu localize [--ui-lang fa]            # تزریق مترجم فارسی در app.asar
+agu unlocalize                         # بازگرداندن app.asar از نسخه پشتیبان .orig
+agu verify                             # خواندن لاگ کلاینت برای حکم واقعی (OK / BLOCKED)
+agu logs [-n 30]                       # نمایش لاگ‌های تشخیصی agu
+agu update [--apply]                   # نصب آپدیت staged و وصله مجدد
+agu update --repatch                   # اعمال مجدد وصله‌ها پس از آپدیت خارجی
+agu update --watch-install             # نصب LaunchAgent مک برای وصله خودکار پس از آپدیت
+agu update --watch-remove              # حذف LaunchAgent دیده‌بان آپدیت
 ```
 
 ## خروجی واقعی `agu status` (مک‌اواس، Antigravity 2.38.0)
@@ -117,15 +165,11 @@ agu patch
 ## راستی‌آزمایی و تست‌ها
 
 ```bash
-python3 tests/test_agu.py
-# PASS test_rename_roundtrip
-# PASS test_hosts_idempotent
-# PASS test_asar_roundtrip
-# PASS test_localizer_inject_strip
-# all checks OK
+python3 -m unittest discover -s tests -q
+# Ran 54 tests — OK
 ```
 
-این مجموعه assert‌محور و فقط با کتابخانه استاندارد است و چهار ناوردا (invariant) مهم را پوشش می‌دهد: تغییر نام طول را حفظ می‌کند و بایت‌به‌بایت رفت‌وبرگشت می‌شود؛ ادغام hosts خودتوان (idempotent) است؛ هدر `app.asar` فایل وصله‌شده را رفت‌وبرگشت می‌دهد؛ و محتوای مترجم هرگز کد منبع اصلی انتهای فایل را خراب نمی‌کند.
+این مجموعه تست بدون نیاز به کتابخانه خارجی اجرا می‌شود و وصله بایت‌به‌بایت L1، ادغام hosts، راندتریپ `app.asar`، مترجم UI، وصله IDE/VS Code، رله SmartDNS، تکمیل بودن ترجمه در هر ۹ زبان، ورود OAuth گوگل و چرخه پروفایل‌ها، محاسبه مصرف/خطاها و APIهای داشبورد وب را پوشش می‌دهد.
 
 ## سلب مسئولیت
 
