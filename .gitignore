@@ -3,3 +3,4 @@ __pycache__/
 *.orig
 *.bak
 agent-stats.json
+.repo-description.md
