@@ -91,6 +91,7 @@ def _payload(dictionary: dict, lang: str = "fa") -> bytes:
         "var k=t.trim();"
         "if(!k)return t;"
         "if(D[k])return D[k];"
+        "if(k.slice(-1)==='.'&&D[k.slice(0,-1)])return D[k.slice(0,-1)]+'.';"
         "var m=k.match(/^Show\\s+(\\d+)\\s+More$/i);"
         "if(m)return " + json.dumps(show_more_tpl, ensure_ascii=False) + ".replace('$1',m[1]);"
         "m=k.match(/^(\\d+)\\s+files?\\s+changed$/i);"
