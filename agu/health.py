@@ -54,7 +54,24 @@ def log_files(limit: int = 8, fresh_hours: float = 6.0) -> list[str]:
     return files[:limit]
 
 
-def last_verdict() -> dict:
+VKEYS = {"no Antigravity log found - launch the app first": "v_no_log",
+         "'User location is not supported' present - needs a permitted-region exit": "v_blocked",
+         "model answered (streamGenerateContent/ResponseID) - unlocked": "v_ok",
+         "local auth gate still firing - run `agu patch`": "v_auth",
+         "network error on cloudcode-pa - proxy path not reaching Google end-to-end": "v_net",
+         "no decisive verdict yet - send one message in the Antigravity chat, then re-run": "v_none"}
+
+
+def last_verdict(lang: str = "en") -> dict:
+    from . import i18n
+    r = _last_verdict_raw()
+    k = VKEYS.get(r.get("detail"))
+    if k:
+        r = dict(r, detail=i18n.tr(k, lang), key=k)
+    return r
+
+
+def _last_verdict_raw() -> dict:
     files = log_files()
     if not files:
         return {"ok": None, "detail": "no Antigravity log found - launch the app first"}

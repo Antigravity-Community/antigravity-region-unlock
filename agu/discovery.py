@@ -40,7 +40,16 @@ def find_app() -> list[Target]:
                   os.path.join(os.environ.get("ProgramFiles", ""), "*ntigravity*")):
             out += glob.glob(p)
     else:
-        out += glob.glob("/opt/*ntigravity*") + glob.glob(os.path.expanduser("~/.local/share/*ntigravity*"))
+        for pat in (
+            "/opt/*ntigravity*",
+            "/usr/lib/*ntigravity*",
+            "/usr/share/*ntigravity*",
+            "/snap/*ntigravity*/current",
+            os.path.expanduser("~/.local/share/*ntigravity*"),
+            os.path.expanduser("~/.local/share/flatpak/app/*ntigravity*/current/active/files"),
+            "/var/lib/flatpak/app/*ntigravity*/current/active/files",
+        ):
+            out += glob.glob(pat)
     return [Target("app", p, True) for p in _dedup_newest(out)]
 
 
@@ -81,8 +90,61 @@ def find_language_server() -> list[Target]:
     return [Target("cli", p, True) for p in _dedup_newest(hits)]
 
 
+def find_ide_main_js() -> list[Target]:
+    """Locate Antigravity IDE main.js files inside discovered apps."""
+    hits = []
+    for t in find_app():
+        cands = (
+            [os.path.join(t.path, "Contents", "Resources", "app", "out", "main.js")]
+            if sys.platform == "darwin"
+            else [os.path.join(t.path, "resources", "app", "out", "main.js")]
+        )
+        for p in cands:
+            if os.path.isfile(p):
+                hits.append(p)
+    if os.name == "nt":
+        scoop = os.path.join(os.path.expanduser("~"), "scoop", "apps", "antigravity-ide", "current", "resources", "app", "out", "main.js")
+        if os.path.isfile(scoop):
+            hits.append(scoop)
+    return [Target("ide", p, True) for p in _dedup_newest(hits)]
+
+
+def find_ide_extension_js() -> list[Target]:
+    """Locate Antigravity IDE built-in antigravity extension.js files."""
+    hits = []
+    for t in find_app():
+        cands = (
+            [os.path.join(t.path, "Contents", "Resources", "app", "extensions", "antigravity", "dist", "extension.js")]
+            if sys.platform == "darwin"
+            else [os.path.join(t.path, "resources", "app", "extensions", "antigravity", "dist", "extension.js")]
+        )
+        for p in cands:
+            if os.path.isfile(p):
+                hits.append(p)
+    return [Target("ide_ext", p, True) for p in _dedup_newest(hits)]
+
+
+def find_vscode_extensions() -> list[Target]:
+    """Locate google.google-antigravity-* extension.js in VS Code / Cursor / Antigravity."""
+    home = os.path.expanduser("~")
+    ext_roots = [
+        os.path.join(home, ".vscode", "extensions"),
+        os.path.join(home, ".vscode-insiders", "extensions"),
+        os.path.join(home, ".cursor", "extensions"),
+        os.path.join(home, ".antigravity", "extensions"),
+    ]
+    hits = []
+    for root in ext_roots:
+        if os.path.isdir(root):
+            hits += glob.glob(os.path.join(root, "google.google-antigravity-*", "dist", "extension.js"))
+    return [Target("extension", p, True) for p in _dedup_newest(hits)]
+
+
 def all_targets() -> dict:
     return {
         "app": find_app(),
         "language_server": find_language_server(),
+        "ide_main": find_ide_main_js(),
+        "ide_ext": find_ide_extension_js(),
+        "vscode_ext": find_vscode_extensions(),
     }

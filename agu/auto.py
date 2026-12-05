@@ -7,7 +7,7 @@ still missing rather than faked.
 """
 from __future__ import annotations
 import os, sys, time, subprocess, json
-from . import discovery, binary, network, health
+from . import discovery, binary, network, health, logger
 
 
 def _sh(cmd, **kw):
@@ -20,17 +20,21 @@ def quit_app(wait_s: int = 15) -> str:
     if sys.platform == "darwin":
         _sh(["osascript", "-e", 'tell application "Antigravity" to quit'])
     elif os.name == "nt":
-        _sh(["taskkill", "/IM", "Antigravity.exe", "/T", "/F"])
+        _sh(["taskkill", "/IM", "Antigravity.exe", "/T"])
     else:
-        _sh(["pkill", "-f", "Antigravity"])
+        _sh(["pkill", "-TERM", "-f", "Antigravity"])
     deadline = time.time() + wait_s
     while time.time() < deadline:
         if not binary.app_running():
             return "quit cleanly"
         time.sleep(0.5)
-    # force
+    # graceful SIGTERM before SIGKILL so Electron/SQLite can flush state
     if sys.platform == "darwin":
-        _sh(["pkill", "-9", "-f", "Antigravity"])
+        _sh(["pkill", "-TERM", "-f", "/Applications/Antigravity.app"])
+        time.sleep(2.5)
+        if not binary.app_running():
+            return "quit cleanly (SIGTERM)"
+        _sh(["pkill", "-9", "-f", "/Applications/Antigravity.app"])
     elif os.name == "nt":
         _sh(["taskkill", "/IM", "Antigravity.exe", "/T", "/F"])
     else:
@@ -39,43 +43,56 @@ def quit_app(wait_s: int = 15) -> str:
     return "force-killed" if not binary.app_running() else "still running (needs manual close)"
 
 
-def relaunch() -> str:
+def relaunch(ag_ls_proxy: str | None = None) -> str:
     apps = discovery.find_app()
     if not apps:
         return "no app to launch"
+    network.clean_stale_env()
+    clean_env = network.clean_child_env(ag_ls_proxy=ag_ls_proxy)
     if sys.platform == "darwin":
-        _sh(["open", "-a", apps[0].path])
+        _sh(["open", "-a", apps[0].path], env=clean_env)
     elif os.name == "nt":
-        subprocess.Popen([os.path.join(apps[0].path, "Antigravity.exe")])
+        subprocess.Popen([os.path.join(apps[0].path, "Antigravity.exe")], env=clean_env)
     else:
-        subprocess.Popen([apps[0].path])
+        subprocess.Popen([apps[0].path], env=clean_env)
     return f"launched {apps[0].path}"
 
 
 def _proxy_url() -> str | None:
-    if os.environ.get("AG_LS_PROXY"):
-        return os.environ["AG_LS_PROXY"]
+    env_px = (os.environ.get("AG_LS_PROXY") or "").strip()
+    if env_px and not network.is_ephemeral_ls_proxy(env_px):
+        return env_px
     p = os.path.expanduser("~/.agu_proxy")
     if os.path.isfile(p):
-        v = open(p).read().strip()
-        return v or None
+        v = open(p, encoding="utf-8").read().strip()
+        if v and not network.is_ephemeral_ls_proxy(v):
+            return v
     return None
+
+
+def _save_proxy(url: str) -> None:
+    try:
+        with open(os.path.expanduser("~/.agu_proxy"), "w", encoding="utf-8") as f:
+            f.write(url.strip() + "\n")
+    except OSError:
+        pass
 
 
 def attempt_l2() -> dict:
     """Best-effort permitted-region routing with zero human steps. Trusts nothing
     on port-open: the proxy must complete a Google TLS handshake to the gate."""
     explicit = _proxy_url()
+    explicit_err = None
     if explicit:
         proof = network.proxy_reaches_gate(explicit)
         if proof["ok"]:
-            open(os.path.expanduser("~/.agu_proxy"), "w").write(explicit)
+            _save_proxy(explicit)
             return {"ok": True, "proxy": explicit, "detail": network.set_proxy_var(explicit), "proof": proof}
-        return {"ok": False, "detail": f"configured proxy failed proof: {proof['detail']}"}
+        explicit_err = proof.get("detail", "failed")
 
     url, proof = network.pick_working_proxy()
     if url:
-        open(os.path.expanduser("~/.agu_proxy"), "w").write(url)
+        _save_proxy(url)
         return {"ok": True, "proxy": url, "detail": network.set_proxy_var(url), "proof": proof}
 
     # no proxy: try a hosts pin only with passwordless sudo (never prompt)
@@ -84,10 +101,13 @@ def attempt_l2() -> dict:
         if plan:
             return {"ok": True, "detail": "hosts: " + network.install_hosts(plan), "proxy": None}
         return {"ok": False, "detail": "hosts: no reachable permitted-region address (blocked network)"}
-    return {"ok": False, "detail": f"no working local proxy ({proof.get('detail','')}); set ~/.agu_proxy"}
+    detail = f"no working local proxy ({proof.get('detail', '')}); set ~/.agu_proxy"
+    if explicit_err:
+        detail = f"configured proxy failed ({explicit_err}); fallback: {detail}"
+    return {"ok": False, "detail": detail}
 
 
-def run(localize_lang: str | None = None) -> dict:
+def run(localize_lang: str | None = None, lang: str = "en") -> dict:
     log = {}
     log["quit"] = quit_app()
     if "still running" in log["quit"]:
@@ -107,15 +127,27 @@ def run(localize_lang: str | None = None) -> dict:
         if apps:
             from . import localizer
             ap = discovery.asar_in(apps[0].path)
-            bak = ap + ".orig"
-            if ap and not os.path.exists(bak):
-                import shutil; shutil.copy2(ap, bak)
             if ap:
-                log["localize"] = localizer.apply(ap, os.path.join(os.path.dirname(__file__), "..", "assets", f"{localize_lang}.json"))
+                bak = ap + ".orig"
+                if not os.path.exists(bak):
+                    import shutil; shutil.copy2(ap, bak)
+                res = localizer.apply(ap, os.path.join(os.path.dirname(__file__), "..", "assets", f"{localize_lang}.json"))
+                if res.get("changed") and sys.platform == "darwin":
+                    res["resign"] = binary._resign_macos(ap)
+                log["localize"] = res
 
     log["l2"] = attempt_l2()
-    log["relaunch"] = relaunch()
+    log["relaunch"] = relaunch(ag_ls_proxy=log["l2"].get("proxy"))
     time.sleep(4)
-    log["verify"] = health.last_verdict()
+    log["verify"] = health.last_verdict(lang)
     ok = all("FAILED" not in p for p in patched)
+    try:
+        from . import update as upd
+        upd.capture_patch_prefs(save=True)
+    except Exception:
+        pass
+    try:
+        logger.get_logger().info("auto.run ok=%s log=%s", ok, json.dumps(log, ensure_ascii=False))
+    except Exception:
+        pass
     return {"ok": ok, "log": log}

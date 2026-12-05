@@ -5,6 +5,8 @@
 
 # Antigravity Region Unlock (`agu`)
 
+![Antigravity Region Unlock Control Center](assets/dashboard.png)
+
 `agu` removes the two independent gates that make the Antigravity desktop client refuse to work outside a permitted region, plus an optional UI localization layer. Each layer is **toggleable and reversible**.
 
 | Layer | Symptom it fixes | Technique |

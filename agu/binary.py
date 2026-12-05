@@ -8,7 +8,7 @@ relocations and code signatures-of-layout are untouched and the revert is exact.
 The client then no longer receives an `ineligible` field it can gate on.
 """
 from __future__ import annotations
-import os, sys, shutil, subprocess, tempfile
+import hashlib, os, sys, shutil, subprocess, tempfile
 from dataclasses import dataclass
 
 # from -> to, all equal length (asserted at import).
@@ -36,8 +36,23 @@ def _replace_all(data: bytearray, frm: bytes, to: bytes) -> int:
     return n
 
 
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def app_running() -> bool:
     """True if any Antigravity / language_server process is alive."""
+    if os.name == "nt":
+        try:
+            r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True)
+            out = r.stdout.lower()
+            return ("antigravity.exe" in out) or ("language_server.exe" in out)
+        except OSError:
+            return False
     try:
         r = subprocess.run(["pgrep", "-fl", "Antigravity|language_server"],
                            capture_output=True, text=True)
