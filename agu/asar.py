@@ -13,7 +13,7 @@ offset/size, and re-serialise the header. Other entries keep their absolute
 offsets, so nothing else moves.
 """
 from __future__ import annotations
-import json, struct
+import hashlib, json, struct
 
 
 def _pad4(n: int) -> int:
@@ -56,8 +56,16 @@ class Asar:
 
     def write(self, arc_path: str, content: bytes) -> None:
         meta = self._node(arc_path)
-        meta["offset"] = len(self.blob)
+        meta["offset"] = str(len(self.blob))
         meta["size"] = len(content)
+        if "integrity" in meta and isinstance(meta["integrity"], dict):
+            bs = int(meta["integrity"].get("blockSize") or 4 * 1024 * 1024)
+            meta["integrity"]["algorithm"] = "SHA256"
+            meta["integrity"]["hash"] = hashlib.sha256(content).hexdigest()
+            meta["integrity"]["blocks"] = [
+                hashlib.sha256(content[i:i + bs]).hexdigest()
+                for i in range(0, len(content), bs)
+            ] or [hashlib.sha256(b"").hexdigest()]
         self.blob += content
 
     # -- serialise --

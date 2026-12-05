@@ -195,6 +195,8 @@ def reset_all() -> dict:
             if os.path.exists(bak):
                 import shutil
                 shutil.copy2(bak, ap)
+                localizer._sync_asar_integrity(ap)
+                localizer._clear_preload_cache()
                 log["localize"] = {"ok": True, "detail": f"restored from {bak}"}
             else:
                 log["localize"] = localizer.restore(ap)

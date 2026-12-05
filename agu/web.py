@@ -1076,8 +1076,11 @@ def _handle_action(action: str, lang: str = "en") -> dict:
         bak = ap + ".orig"
         if not os.path.exists(bak):
             shutil.copy2(ap, bak)
-        dict_path = os.path.join(os.path.dirname(__file__), "..", "assets", f"{lang if lang == 'fa' else 'fa'}.json")
-        res = localizer.apply(ap, dict_path)
+        ui_lang = str(data.get("ui_lang") or lang or "fa").lower()
+        if ui_lang not in ("fa", "ar"):
+            ui_lang = "fa"
+        dict_path = os.path.join(os.path.dirname(__file__), "..", "assets", f"{ui_lang}.json")
+        res = localizer.apply(ap, dict_path, lang=ui_lang)
         if res.get("changed") and os.name != "nt":
             import sys
             if sys.platform == "darwin":
@@ -1093,6 +1096,8 @@ def _handle_action(action: str, lang: str = "en") -> dict:
         bak = ap + ".orig"
         if os.path.exists(bak):
             shutil.copy2(bak, ap)
+            localizer._sync_asar_integrity(ap)
+            localizer._clear_preload_cache()
             return {"ok": True, "detail": f"restored from {bak}"}
         return localizer.restore(ap)
     if action == "patch_ide":

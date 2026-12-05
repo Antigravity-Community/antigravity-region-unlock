@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assert-based self-checks. Run: python3 tests/test_agu.py"""
-import os, sys, tempfile, hashlib
+import os, sys, tempfile, hashlib, shutil, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from agu import binary, network, localizer, ui, i18n, cli, web, logger
 from agu.asar import Asar
@@ -30,7 +30,16 @@ def test_hosts_idempotent():
 
 
 def test_asar_roundtrip():
-    hdr = {"files": {"dist": {"files": {"preload.js": {"size": 5, "offset": 0}}}}}
+    hdr = {"files": {"dist": {"files": {"preload.js": {
+        "size": 5,
+        "offset": "0",
+        "integrity": {
+            "algorithm": "SHA256",
+            "hash": hashlib.sha256(b"ORIG!").hexdigest(),
+            "blockSize": 4194304,
+            "blocks": [hashlib.sha256(b"ORIG!").hexdigest()],
+        },
+    }}}}}
     a = Asar(hdr, b"ORIG!")
     a.write("dist/preload.js", b"PATCHED")
     d = tempfile.mkdtemp()
@@ -39,6 +48,11 @@ def test_asar_roundtrip():
         f.write(a.dump())
     b = Asar.load(path)
     assert b.read("dist/preload.js") == b"PATCHED"
+    meta = b._node("dist/preload.js")
+    assert isinstance(meta["offset"], str)
+    expected_hash = hashlib.sha256(b"PATCHED").hexdigest()
+    assert meta["integrity"]["hash"] == expected_hash
+    assert meta["integrity"]["blocks"] == [expected_hash]
     assert b.exists("dist/preload.js") and not b.exists("nope.js")
 
 
@@ -51,6 +65,49 @@ def test_localizer_inject_strip():
     combined = payload + original
     idx = combined.find(localizer.TERM)
     assert combined[idx + len(localizer.TERM):] == original
+    if shutil.which("node"):
+        with tempfile.NamedTemporaryFile(suffix=".js", delete=False) as f:
+            f.write(combined)
+            tmp_js = f.name
+        try:
+            r = subprocess.run(["node", "--check", tmp_js], capture_output=True, text=True)
+            assert r.returncode == 0, r.stderr
+        finally:
+            os.unlink(tmp_js)
+
+
+def test_localizer_syncs_asar_integrity():
+    import plistlib
+    with tempfile.TemporaryDirectory() as td:
+        contents = os.path.join(td, "Antigravity.app", "Contents")
+        res_dir = os.path.join(contents, "Resources")
+        os.makedirs(res_dir)
+        ap = os.path.join(res_dir, "app.asar")
+        a = Asar({"files": {"dist": {"files": {"preload.js": {"size": 14, "offset": 0}}}}}, b'"use strict";\n')
+        with open(ap, "wb") as f:
+            f.write(a.dump())
+        orig_hash = localizer._asar_header_sha256(ap)
+        plist_path = os.path.join(contents, "Info.plist")
+        with open(plist_path, "wb") as f:
+            plistlib.dump({
+                "ElectronAsarIntegrity": {
+                    "Resources/app.asar": {"algorithm": "SHA256", "hash": orig_hash}
+                }
+            }, f)
+        dict_path = os.path.join(td, "fa.json")
+        with open(dict_path, "w", encoding="utf-8") as f:
+            json.dump({"Goals": "اهداف"}, f)
+        res = localizer.apply(ap, dict_path)
+        assert res["ok"] and res["changed"]
+        with open(plist_path, "rb") as f:
+            pl = plistlib.load(f)
+        assert pl["ElectronAsarIntegrity"]["Resources/app.asar"]["hash"] == localizer._asar_header_sha256(ap)
+        assert pl["ElectronAsarIntegrity"]["Resources/app.asar"]["hash"] != orig_hash
+        res2 = localizer.restore(ap)
+        assert res2["ok"] and res2["changed"]
+        with open(plist_path, "rb") as f:
+            pl2 = plistlib.load(f)
+        assert pl2["ElectronAsarIntegrity"]["Resources/app.asar"]["hash"] == localizer._asar_header_sha256(ap)
 
 
 def test_ui_width_and_components():

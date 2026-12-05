@@ -291,6 +291,8 @@ def cmd_unlocalize(args):
     bak = ap + ".orig"
     if os.path.exists(bak):
         shutil.copy2(bak, ap)
+        localizer._sync_asar_integrity(ap)
+        localizer._clear_preload_cache()
         if getattr(args, "json", False):
             _emit_json({"ok": True, "detail": f"restored app.asar from {bak}"})
         else:
