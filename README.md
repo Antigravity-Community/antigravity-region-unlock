@@ -1,3 +1,5 @@
+**[English](README.md)** | [فارسی](README.fa.md) | [Русский](README.ru.md) | [Беларуская](README.be.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md) | [پښتو](README.ps.md)
+
 > [!NOTE]
 >This repository is a **clean-room, stdlib-only toolkit** that reproduces the working core of nine open-source Antigravity region-lock projects in one auditable Python package (`agu`, ~1.1k LOC). It patches only **local installation artifacts** on your own machine - it talks to no Google endpoint itself, installs no certificates, and every change is byte-exact reversible.
 
