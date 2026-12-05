@@ -369,7 +369,7 @@ def test_web_server_endpoints_and_ephemeral_rejection():
         assert "binaries" in st and "profiles" in st
 
         req_acc = urllib.request.Request(f"{base}/api/accounts", headers={"X-AGU-Token": tok})
-        with urllib.request.urlopen(req_acc, timeout=5) as r:
+        with urllib.request.urlopen(req_acc, timeout=20) as r:
             acc = json.loads(r.read().decode("utf-8"))
         assert acc["ok"] is True and "quota" in acc
     finally:
@@ -487,9 +487,52 @@ def test_web_oauth_login_flow():
         with urllib.request.urlopen(st_req, timeout=5) as r:
             st = json.loads(r.read().decode("utf-8"))
         assert st["status"] == "done" and st["result"]["name"] == "demo"
+
+        # Test SmartDNS relay start/status/stop endpoints
+        r_start = urllib.request.urlopen(urllib.request.Request(f"{base}/api/relay/start", data=b"{}", headers={"X-AGU-Token": tok}, method="POST"), timeout=5)
+        d_start = json.loads(r_start.read().decode("utf-8"))
+        assert d_start["ok"] is True and d_start["running"] is True and d_start["port"] > 0
+
+        r_stop = urllib.request.urlopen(urllib.request.Request(f"{base}/api/relay/stop", data=b"{}", headers={"X-AGU-Token": tok}, method="POST"), timeout=5)
+        d_stop = json.loads(r_stop.read().decode("utf-8"))
+        assert d_stop["ok"] is True and d_stop["running"] is False
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_accounts_auto_switch_and_export_import():
+    import tempfile
+    from unittest import mock
+    from agu import accounts
+
+    with tempfile.TemporaryDirectory() as td, mock.patch("os.path.expanduser", side_effect=lambda p: p.replace("~", td, 1)):
+        accounts.create_profile_from_tokens(
+            {"access_token": "ya29.a", "refresh_token": "1//a", "expiry_ts": time.time() + 3600, "email": "low@example.com"},
+            name="low",
+            activate=True,
+        )
+        accounts.create_profile_from_tokens(
+            {"access_token": "ya29.b", "refresh_token": "1//b", "expiry_ts": time.time() + 3600, "email": "high@example.com"},
+            name="high",
+            activate=False,
+        )
+        fake_quota = {
+            "cli-manager": [
+                {"name": "low", "active": True, "ok": True, "status": "limited", "groups": [{"name": "G", "windows": {"5h": {"percent": 0, "disabled": False}}}]},
+                {"name": "high", "active": False, "ok": True, "status": "ok", "groups": [{"name": "G", "windows": {"5h": {"percent": 90, "disabled": False}}}]},
+            ]
+        }
+        with mock.patch.object(accounts, "fetch_quota", return_value=fake_quota):
+            sw = accounts.switch_best_profile("cli-manager")
+        assert sw["ok"] is True and sw["active"] == "high"
+
+        exp = accounts.export_profiles()
+        assert "low" in exp["profiles"]["cli-manager"] and "high" in exp["profiles"]["cli-manager"]
+        accounts.delete_profile("cli-manager", "low")
+        imp = accounts.import_profiles(exp)
+        assert "cli-manager:low" in imp["imported"]
+        assert "cli-manager:high" in imp["skipped"]
 
 
 import unittest

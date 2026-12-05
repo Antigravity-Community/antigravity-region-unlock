@@ -8,7 +8,7 @@ import shutil
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, accounts, binary, discovery, health, i18n, ide_patch, localizer, network, update as upd
+from . import __version__, accounts, binary, discovery, health, i18n, ide_patch, localizer, network, proxy_server, update as upd
 
 
 def _localize_accounts(quota: dict, lang: str) -> dict:
@@ -446,6 +446,78 @@ def _render_html(token: str, lang: str) -> str:
     border-radius: 999px;
     transition: width 0.25s ease;
   }}
+  .nav-tabs {{
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }}
+  .nav-tab {{
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }}
+  .nav-tab:hover {{
+    color: var(--text);
+    border-color: var(--border-strong);
+  }}
+  .nav-tab.active {{
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+  }}
+  .tab-panel {{
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+  }}
+  .tab-panel.active {{
+    display: flex;
+  }}
+  .opt-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px;
+  }}
+  .opt-item {{
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }}
+  .opt-item button {{
+    width: 100%;
+  }}
+  .opt-desc {{
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }}
+  .msg-banner {{
+    display: none;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--accent);
+    color: var(--text);
+    font-size: 0.85rem;
+  }}
+  .msg-banner.err {{
+    border-color: var(--bad);
+    color: #fca5a5;
+  }}
   @media (max-width: 599px) {{
     .actions button {{ flex: 1 1 calc(50% - 4px); }}
     .actions button.primary {{ flex: 1 1 100%; }}
@@ -468,64 +540,161 @@ def _render_html(token: str, lang: str) -> str:
     </div>
   </header>
 
-  <div class="grid" id="cards"></div>
+  <nav class="nav-tabs" role="tablist">
+    <button class="nav-tab active" data-tab="overview" onclick="showTab('overview')">{i18n.tr("nav_overview", lang)}</button>
+    <button class="nav-tab" data-tab="accounts" onclick="showTab('accounts')">{i18n.tr("nav_accounts", lang)}</button>
+    <button class="nav-tab" data-tab="unlock" onclick="showTab('unlock')">{i18n.tr("nav_unlock", lang)}</button>
+    <button class="nav-tab" data-tab="system" onclick="showTab('system')">{i18n.tr("nav_system", lang)}</button>
+  </nav>
 
-  <div class="card">
-    <div class="card-head"><h3>{i18n.tr("web_actions", lang)}</h3></div>
-    <div class="action-groups">
-      <div class="actions">
-        <button class="primary" onclick="act('auto')">{i18n.tr("web_auto", lang)}</button>
-        <button onclick="act('patch')">{i18n.tr("web_patch_l1", lang)}</button>
-        <button class="danger" onclick="act('restore')">{i18n.tr("web_restore_l1", lang)}</button>
-        <button onclick="act('patch_ide')">{i18n.tr("m_ide", lang)}</button>
-        <button onclick="act('patch_vscode')">{i18n.tr("m_vscode", lang)}</button>
-        <button onclick="runDoctor()">{i18n.tr("web_doctor", lang)}</button>
-        <button onclick="act('localize')">{i18n.tr("web_localize", lang)}</button>
-        <button onclick="act('unlocalize')">{i18n.tr("web_unlocalize", lang)}</button>
-        <button onclick="act('quota')">{i18n.tr("m_quota", lang)}</button>
-        <button onclick="act('clean_env')">{i18n.tr("m_clean_env", lang)}</button>
-        <button onclick="act('update')">{i18n.tr("web_safe_update", lang)}</button>
-        <button onclick="act('toggle_watcher')">{i18n.tr("web_watcher", lang)}</button>
-        <button onclick="refresh()">{i18n.tr("web_verify", lang)}</button>
+  <section class="tab-panel active" id="tab-overview">
+    <div class="grid" id="cards"></div>
+    <div class="card">
+      <div class="card-head">
+        <h3>{i18n.tr("web_actions", lang)}</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="primary" onclick="act('auto')">{i18n.tr("web_auto", lang)}</button>
+          <button onclick="showTab('accounts')">{i18n.tr("nav_accounts", lang)}</button>
+          <button onclick="showTab('unlock')">{i18n.tr("nav_unlock", lang)}</button>
+        </div>
       </div>
-      <div class="proxy-box">
-        <div class="sub" style="margin:0">{i18n.tr("web_l2_card", lang)} (AG_LS_PROXY)</div>
-        <div class="row">
-          <input id="proxyUrl" type="text" placeholder="http://127.0.0.1:53129" />
-          <button onclick="saveProxy()">{i18n.tr("web_save_proxy", lang)}</button>
+      <div id="overviewSummary" class="sub"></div>
+    </div>
+  </section>
+
+  <section class="tab-panel" id="tab-accounts">
+    <div class="card" id="accountsCard">
+      <div class="card-head">
+        <h3>{i18n.tr("m_accounts", lang)} &amp; {i18n.tr("m_quota", lang)}</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label class="sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="autoRefreshChk" onchange="toggleAutoRefresh(this.checked)" />
+            {i18n.tr("web_auto_refresh", lang)}
+          </label>
+          <button class="primary" onclick="loginGoogle()">{i18n.tr("web_login_google", lang)}</button>
+          <button onclick="autoSwitchAccount()">{i18n.tr("web_auto_switch", lang)}</button>
+          <button onclick="loadAccounts()">{i18n.tr("web_refresh", lang)}</button>
+        </div>
+      </div>
+      <div id="loginBanner" class="msg-banner"></div>
+      <div id="accMsg" class="msg-banner"></div>
+      <div class="row" style="margin-bottom:10px;">
+        <select id="saveScope" style="max-width:170px;background:#0b0e14;color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;">
+          <option value="both" selected>{i18n.tr("web_scope_both", lang)}</option>
+          <option value="cli-manager">cli-manager</option>
+          <option value="ide">ide</option>
+        </select>
+        <input id="saveName" type="text" placeholder="{i18n.tr('web_profile_placeholder', lang)}" />
+        <button onclick="saveAccount()">{i18n.tr("web_save_current", lang)}</button>
+        <button class="danger" onclick="logoutAccount()">{i18n.tr("web_signout", lang)}</button>
+        <button onclick="exportAccounts()">{i18n.tr("web_export", lang)}</button>
+        <button onclick="document.getElementById('importFile').click()">{i18n.tr("web_import", lang)}</button>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importAccounts(this)" />
+      </div>
+      <details style="margin-bottom:12px;">
+        <summary class="sub" style="cursor:pointer;">{i18n.tr("web_oauth_cfg", lang)}</summary>
+        <div class="row" style="margin-top:8px;">
+          <input id="oauthCid" type="text" placeholder="Google OAuth Client ID" />
+          <input id="oauthCsec" type="text" placeholder="Google OAuth Client Secret" />
+          <button onclick="saveOAuthConfig()">Save OAuth</button>
+        </div>
+      </details>
+      <div id="accountsList" class="sub">{i18n.tr("web_loading_accounts", lang)}</div>
+    </div>
+  </section>
+
+  <section class="tab-panel" id="tab-unlock">
+    <div class="card">
+      <div class="card-head"><h3>L1 Binary, IDE &amp; UI Localization</h3></div>
+      <div class="opt-grid">
+        <div class="opt-item">
+          <button class="primary" onclick="act('auto')">{i18n.tr("web_auto", lang)}</button>
+          <div class="opt-desc">Quit app, patch L1, configure L2 proxy, relaunch, and verify logs in one click.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('patch')">{i18n.tr("web_patch_l1", lang)}</button>
+          <div class="opt-desc">Apply same-length binary patch to Go language_server + AG_LS_PROXY route.</div>
+        </div>
+        <div class="opt-item">
+          <button class="danger" onclick="act('restore')">{i18n.tr("web_restore_l1", lang)}</button>
+          <div class="opt-desc">Revert language_server binary back to byte-exact original.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('patch_ide')">{i18n.tr("m_ide", lang)}</button>
+          <div class="opt-desc">Patch Antigravity IDE main.js eligibility gate.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('patch_vscode')">{i18n.tr("m_vscode", lang)}</button>
+          <div class="opt-desc">Patch Antigravity VS Code extension eligibility gate.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('localize')">{i18n.tr("web_localize", lang)}</button>
+          <div class="opt-desc">Inject Persian DOM translator into Antigravity app.asar.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('unlocalize')">{i18n.tr("web_unlocalize", lang)}</button>
+          <div class="opt-desc">Restore pristine app.asar from .orig backup.</div>
+        </div>
+        <div class="opt-item">
+          <button class="danger" onclick="resetAll()">{i18n.tr("web_reset_all", lang)}</button>
+          <div class="opt-desc">Revert all L1/IDE/VS Code/UI patches, clear proxy file, and clean env vars.</div>
         </div>
       </div>
     </div>
-  </div>
 
-  <div class="card" id="accountsCard">
-    <div class="card-head">
-      <h3>{i18n.tr("m_accounts", lang)} &amp; {i18n.tr("m_quota", lang)}</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="primary" onclick="loginGoogle()">{i18n.tr("web_login_google", lang)}</button>
-        <button onclick="loadAccounts()">{i18n.tr("web_refresh", lang)}</button>
+    <div class="card">
+      <div class="card-head"><h3>{i18n.tr("web_l2_card", lang)} &amp; SmartDNS Relay</h3></div>
+      <div class="proxy-box" style="margin-bottom:12px;">
+        <div class="sub" style="margin:0">{i18n.tr("web_l2_card", lang)} (AG_LS_PROXY)</div>
+        <div class="row">
+          <input id="proxyUrl" type="text" placeholder="http://127.0.0.1:10810" />
+          <button class="primary" onclick="saveProxy()">{i18n.tr("web_save_proxy", lang)}</button>
+          <button onclick="autopickProxy()">{i18n.tr("web_autopick_proxy", lang)}</button>
+          <button onclick="act('clean_env')">{i18n.tr("m_clean_env", lang)}</button>
+        </div>
+      </div>
+      <div class="proxy-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div class="sub" style="margin:0">Built-in SmartDNS CONNECT Relay (127.0.0.1)</div>
+            <div id="relayStatus" class="sub">Checking relay...</div>
+          </div>
+          <button id="relayBtn" onclick="toggleRelay()">{i18n.tr("web_relay_start", lang)}</button>
+        </div>
       </div>
     </div>
-    <div id="loginBanner" class="sub" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--accent);color:var(--text);"></div>
-    <div class="row" style="margin-bottom:12px;">
-      <select id="saveScope" style="max-width:170px;background:#0b0e14;color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;">
-        <option value="both" selected>{i18n.tr("web_scope_both", lang)}</option>
-        <option value="cli-manager">cli-manager</option>
-        <option value="ide">ide</option>
-      </select>
-      <input id="saveName" type="text" placeholder="{i18n.tr('web_profile_placeholder', lang)}" />
-      <button onclick="saveAccount()">{i18n.tr("web_save_current", lang)}</button>
-      <button class="danger" onclick="logoutAccount()">{i18n.tr("web_signout", lang)}</button>
-    </div>
-    <div id="accountsList" class="sub">{i18n.tr("web_loading_accounts", lang)}</div>
-  </div>
+  </section>
 
-  <div class="card" id="doctorCard" style="display:none;">
-    <div class="card-head"><h3>{i18n.tr("web_probe_title", lang)}</h3></div>
-    <div class="table-wrap">
-      <table><thead><tr><th>{i18n.tr("web_host", lang)}</th><th>{i18n.tr("web_ip", lang)}</th><th>{i18n.tr("web_latency", lang)}</th><th>{i18n.tr("web_source", lang)}</th></tr></thead><tbody id="docBody"></tbody></table>
+  <section class="tab-panel" id="tab-system">
+    <div class="card">
+      <div class="card-head"><h3>{i18n.tr("nav_system", lang)}</h3></div>
+      <div class="opt-grid">
+        <div class="opt-item">
+          <button onclick="runDoctor()">{i18n.tr("web_doctor", lang)}</button>
+          <div class="opt-desc">Probe Google gate hosts via DoH &amp; TCP latency (read-only).</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="refresh()">{i18n.tr("web_verify", lang)}</button>
+          <div class="opt-desc">Inspect Antigravity client logs for real OK / BLOCKED verdict.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('update')">{i18n.tr("web_safe_update", lang)}</button>
+          <div class="opt-desc">Apply staged Antigravity update and re-patch automatically.</div>
+        </div>
+        <div class="opt-item">
+          <button onclick="act('toggle_watcher')">{i18n.tr("web_watcher", lang)}</button>
+          <div class="opt-desc">Install/remove macOS LaunchAgent to auto-repatch after updates.</div>
+        </div>
+      </div>
     </div>
-  </div>
+
+    <div class="card" id="doctorCard" style="display:none;">
+      <div class="card-head"><h3>{i18n.tr("web_probe_title", lang)}</h3></div>
+      <div class="table-wrap">
+        <table><thead><tr><th>{i18n.tr("web_host", lang)}</th><th>{i18n.tr("web_ip", lang)}</th><th>{i18n.tr("web_latency", lang)}</th><th>{i18n.tr("web_source", lang)}</th></tr></thead><tbody id="docBody"></tbody></table>
+      </div>
+    </div>
+  </section>
 
   <div class="card">
     <div class="card-head"><h3>{i18n.tr("web_console", lang)}</h3></div>
@@ -539,7 +708,7 @@ const L = {json.dumps({k: i18n.tr(k, lang) for k in (
  "web_no_binary","web_not_set","web_injected","web_missing","web_app_running",
  "web_app_stopped","web_l1_card","web_l2_card","web_loc_card","web_verdict_card",
  "web_running_action","web_probing","web_testing_proxy","web_unreachable",
- "web_blocked","web_unknown","web_original","web_relogin","web_unsaved","web_active","web_switch","web_next_reset","web_no_accounts","web_limited","web_verifyineligible","web_region","web_neterr","v_token_expired","web_delete","web_signout","web_login_google","web_login_waiting","web_login_done","web_rename","web_quota_5h","web_quota_wk")}, ensure_ascii=False)};
+ "web_blocked","web_unknown","web_original","web_relogin","web_unsaved","web_active","web_switch","web_next_reset","web_no_accounts","web_accounts_load_failed","web_login_failed","web_rename_profile","web_limited","web_verifyineligible","web_region","web_neterr","v_token_expired","web_delete","web_signout","web_login_google","web_login_waiting","web_login_done","web_rename","web_quota_5h","web_quota_wk","web_relay_start","web_relay_stop","web_reset_all")}, ensure_ascii=False)};
 const OK = "OK";
 const LANG = {json.dumps(lang)};
 const switchLang = (code) => {{
@@ -660,7 +829,7 @@ async function loadAccounts() {{
   el.textContent = 'Checking accounts & quotas...';
   const r = await api('/api/accounts?lang=' + encodeURIComponent(LANG));
   if (!r.ok) {{
-    el.textContent = r.detail || 'Failed to load accounts';
+    el.textContent = r.detail || L.web_accounts_load_failed;
     return;
   }}
   const quota = r.quota || {{}};
@@ -697,13 +866,33 @@ async function loadAccounts() {{
   el.innerHTML = sections || L.web_no_accounts;
 }}
 
+function showTab(name) {{
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+}}
+
+function showMsg(text, isErr) {{
+  const el = document.getElementById('accMsg');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'msg-banner' + (isErr ? ' err' : '');
+  el.style.display = 'block';
+}}
+
+let _autoRefreshTimer = null;
+function toggleAutoRefresh(on) {{
+  if (_autoRefreshTimer) {{ clearInterval(_autoRefreshTimer); _autoRefreshTimer = null; }}
+  if (on) _autoRefreshTimer = setInterval(loadAccounts, 60000);
+}}
+
 let _loginTimer = null;
 async function loginGoogle() {{
   const banner = document.getElementById('loginBanner');
   const name = document.getElementById('saveName').value.trim();
   const r = await api('/api/accounts/login/start', {{ name }});
   log(r);
-  if (!r.ok) return;
+  if (!r.ok) {{ showMsg(r.detail || L.web_login_failed, true); return; }}
+  banner.className = 'msg-banner';
   banner.style.display = 'block';
   banner.innerHTML = `${{esc(L.web_login_waiting)}} <a href="${{esc(r.auth_url)}}" target="_blank" style="color:var(--accent);margin-inline-start:8px;">Open Google Sign-In</a>`;
   window.open(r.auth_url, '_blank');
@@ -721,41 +910,59 @@ async function loginGoogle() {{
     }} else if (st.status === 'error') {{
       clearInterval(_loginTimer);
       _loginTimer = null;
-      banner.textContent = st.detail || 'Login failed';
+      banner.className = 'msg-banner err';
+      banner.textContent = st.detail || L.web_login_failed;
       log(st);
     }}
   }}, 1200);
+}}
+
+async function autoSwitchAccount() {{
+  const scope = document.getElementById('saveScope').value === 'ide' ? 'ide' : 'cli-manager';
+  const r = await api('/api/accounts/auto-switch', {{ scope }});
+  log(r);
+  showMsg(r.ok ? `Switched to ${{r.active}} (score: ${{r.score}}%)` : (r.detail || 'Auto-switch failed'), !r.ok);
+  await loadAccounts();
+  await refresh();
 }}
 
 async function switchAccount(scope, name) {{
   log('Switching ' + scope + ' -> ' + name + '...');
   const r = await api('/api/accounts/switch', {{ scope, name }});
   log(r);
+  showMsg(r.ok ? `Active ${{scope}}: ${{name}}` : (r.detail || 'Switch failed'), !r.ok);
   await loadAccounts();
   await refresh();
 }}
 
 async function renameAccount(scope, oldName) {{
-  const newName = prompt('New profile name:', oldName);
+  const newName = prompt(L.web_rename_profile, oldName);
   if (!newName || newName.trim() === oldName) return;
   const r = await api('/api/accounts/rename', {{ scope, old_name: oldName, new_name: newName.trim() }});
   log(r);
+  showMsg(r.ok ? `Renamed ${{oldName}} -> ${{newName.trim()}}` : (r.detail || 'Rename failed'), !r.ok);
   await loadAccounts();
 }}
 
 async function saveAccount() {{
   const scope = document.getElementById('saveScope').value;
-  const name = document.getElementById('saveName').value.trim();
-  if (!name) return;
+  let name = document.getElementById('saveName').value.trim();
+  if (!name) name = 'session-' + Math.floor(Date.now() / 1000);
   const r = await api('/api/accounts/save', {{ scope, name }});
   log(r);
-  document.getElementById('saveName').value = '';
+  if (r.ok) {{
+    document.getElementById('saveName').value = '';
+    showMsg(`Saved profile: ${{name}}`, false);
+  }} else {{
+    showMsg(r.detail || (r.result && JSON.stringify(r.result)) || 'Save failed (no active session)', true);
+  }}
   await loadAccounts();
 }}
 
 async function deleteAccount(scope, name) {{
   const r = await api('/api/accounts/delete', {{ scope, name }});
   log(r);
+  showMsg(r.ok ? `Deleted ${{name}}` : (r.detail || 'Delete failed'), !r.ok);
   await loadAccounts();
 }}
 
@@ -763,11 +970,79 @@ async function logoutAccount() {{
   const scope = document.getElementById('saveScope').value;
   const r = await api('/api/accounts/logout', {{ scope }});
   log(r);
+  showMsg(r.ok ? `Signed out (${{scope}})` : (r.detail || 'Logout failed'), !r.ok);
   await loadAccounts();
+}}
+
+async function exportAccounts() {{
+  const r = await api('/api/accounts/export');
+  if (!r.ok) {{ showMsg(r.detail || 'Export failed', true); return; }}
+  const blob = new Blob([JSON.stringify(r.data, null, 2)], {{ type: 'application/json' }});
+  const a = document.createElement('a');
+  a.href = window['URL']['createObjectURL'](blob);
+  a.download = 'agu-profiles-export.json';
+  a.click();
+  showMsg('Profiles exported.', false);
+}}
+
+async function importAccounts(input) {{
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {{
+    const payload = JSON.parse(await file.text());
+    const r = await api('/api/accounts/import', {{ payload }});
+    log(r);
+    showMsg(r.ok ? `Imported: ${{(r.result.imported || []).length}}, skipped: ${{(r.result.skipped || []).length}}` : (r.detail || 'Import failed'), !r.ok);
+    await loadAccounts();
+  }} catch (e) {{
+    showMsg('Invalid JSON file: ' + e, true);
+  }}
+  input.value = '';
+}}
+
+async function saveOAuthConfig() {{
+  const client_id = document.getElementById('oauthCid').value.trim();
+  const client_secret = document.getElementById('oauthCsec').value.trim();
+  const r = await api('/api/accounts/oauth-config', {{ client_id, client_secret }});
+  log(r);
+  showMsg(r.ok ? 'OAuth client credentials saved.' : (r.detail || 'Failed to save OAuth config'), !r.ok);
+}}
+
+async function autopickProxy() {{
+  log('Scanning local proxy ports...');
+  const r = await api('/api/proxy/autopick', {{}});
+  log(r);
+  if (r.ok && r.proxy) {{
+    document.getElementById('proxyUrl').value = r.proxy;
+    await refresh();
+  }}
+}}
+
+let _relayRunning = false;
+async function refreshRelay() {{
+  const r = await api('/api/relay/status');
+  _relayRunning = Boolean(r.running);
+  const st = document.getElementById('relayStatus');
+  const btn = document.getElementById('relayBtn');
+  if (st) st.textContent = r.running ? `Running on ${{r.url}}` : 'Stopped';
+  if (btn) btn.textContent = r.running ? L.web_relay_stop : L.web_relay_start;
+}}
+
+async function toggleRelay() {{
+  const r = await api(_relayRunning ? '/api/relay/stop' : '/api/relay/start', {{}});
+  log(r);
+  if (r.ok && r.url && !document.getElementById('proxyUrl').value) document.getElementById('proxyUrl').value = r.url;
+  await refreshRelay();
+}}
+
+async function resetAll() {{
+  if (!confirm('Revert all L1/IDE/VS Code/UI patches and clear proxy settings?')) return;
+  await act('reset');
 }}
 
 refresh();
 loadAccounts();
+refreshRelay();
 </script>
 </body>
 </html>"""
@@ -847,6 +1122,9 @@ def _handle_action(action: str, lang: str = "en") -> dict:
     if action == "toggle_watcher":
         st = upd.watcher_status()
         return upd.remove_watcher() if st.get("installed") else upd.install_watcher()
+    if action == "reset":
+        from . import auto
+        return auto.reset_all()
     return {"ok": False, "detail": f"unknown action: {action}"}
 
 
@@ -854,6 +1132,7 @@ def create_server(port: int = 0, lang: str = "en") -> tuple[ThreadingHTTPServer,
     token = secrets.token_urlsafe(24)
     html_bytes = _render_html(token, lang).encode("utf-8")
     pending_oauth: dict[str, dict] = {}
+    relay_holder: dict = {"relay": None, "port": None}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -959,6 +1238,14 @@ def create_server(port: int = 0, lang: str = "en") -> tuple[ThreadingHTTPServer,
                         "detail": entry.get("detail"),
                     })
                 return
+            if parsed.path == "/api/accounts/export":
+                self._send_json({"ok": True, "data": accounts.export_profiles()})
+                return
+            if parsed.path == "/api/relay/status":
+                r = relay_holder.get("relay")
+                p = relay_holder.get("port")
+                self._send_json({"ok": True, "running": r is not None, "port": p, "url": f"http://127.0.0.1:{p}" if r else None})
+                return
             self._send_json({"ok": False, "detail": "not found"}, 404)
 
         def do_POST(self):
@@ -973,17 +1260,74 @@ def create_server(port: int = 0, lang: str = "en") -> tuple[ThreadingHTTPServer,
                 self._send_json(_handle_action(body.get("action", ""), lang=lang))
                 return
             if path == "/api/accounts/login/start":
-                nm = (body.get("name") or "").strip() or None
-                actual_port = self.server.server_address[1]
-                redirect_uri = f"http://127.0.0.1:{actual_port}/oauth/callback"
-                auth_url, st, verifier = accounts.build_oauth_url(redirect_uri)
-                pending_oauth[st] = {
-                    "status": "pending",
-                    "redirect_uri": redirect_uri,
-                    "verifier": verifier,
-                    "name": nm,
-                }
-                self._send_json({"ok": True, "auth_url": auth_url, "state": st})
+                try:
+                    nm = (body.get("name") or "").strip() or None
+                    actual_port = self.server.server_address[1]
+                    redirect_uri = f"http://127.0.0.1:{actual_port}/oauth/callback"
+                    auth_url, st, verifier = accounts.build_oauth_url(redirect_uri)
+                    pending_oauth[st] = {
+                        "status": "pending",
+                        "redirect_uri": redirect_uri,
+                        "verifier": verifier,
+                        "name": nm,
+                    }
+                    self._send_json({"ok": True, "auth_url": auth_url, "state": st})
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, 400)
+                return
+            if path == "/api/accounts/auto-switch":
+                sc = (body.get("scope") or "cli-manager").strip()
+                try:
+                    self._send_json(accounts.switch_best_profile(sc))
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, 400)
+                return
+            if path == "/api/accounts/import":
+                try:
+                    res = accounts.import_profiles(body.get("payload") or {}, overwrite=bool(body.get("overwrite")))
+                    self._send_json({"ok": True, "result": res})
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, 400)
+                return
+            if path == "/api/accounts/oauth-config":
+                try:
+                    res = accounts.save_oauth_client(body.get("client_id", ""), body.get("client_secret", ""))
+                    self._send_json(res)
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, 400)
+                return
+            if path == "/api/proxy/autopick":
+                try:
+                    url, proof = network.pick_working_proxy()
+                    if not url:
+                        self._send_json({"ok": False, "detail": proof.get("detail", "no working local proxy found")})
+                    else:
+                        detail = network.set_proxy_var(url)
+                        try:
+                            with open(os.path.expanduser("~/.agu_proxy"), "w", encoding="utf-8") as f:
+                                f.write(url + "\n")
+                        except OSError:
+                            pass
+                        self._send_json({"ok": True, "proxy": url, "detail": detail, "proof": proof})
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, 400)
+                return
+            if path == "/api/relay/start":
+                if relay_holder.get("relay") is None:
+                    relay = proxy_server.SmartRelay(host="127.0.0.1", port=0)
+                    rport = relay.start(background=True)
+                    relay_holder["relay"] = relay
+                    relay_holder["port"] = rport
+                p = relay_holder["port"]
+                self._send_json({"ok": True, "running": True, "port": p, "url": f"http://127.0.0.1:{p}"})
+                return
+            if path == "/api/relay/stop":
+                r = relay_holder.get("relay")
+                if r is not None:
+                    r.stop()
+                    relay_holder["relay"] = None
+                    relay_holder["port"] = None
+                self._send_json({"ok": True, "running": False})
                 return
             if path == "/api/accounts/rename":
                 sc = (body.get("scope") or "").strip()

@@ -99,9 +99,10 @@ def _wizard_accounts(lang: str, handlers: dict):
         print()
         print("  1. + Login with Google (add account)")
         print("  2. Switch active account")
-        print("  3. Save current live session")
-        print("  4. Delete saved account")
-        print("  5. Check live quota / usage")
+        print("  3. ⚡ Auto-switch to best available account")
+        print("  4. Save current live session")
+        print("  5. Delete saved account")
+        print("  6. Check live quota / usage")
         choice = input(ui.bold("Accounts action (Enter to go back): ")).strip()
         if not choice:
             return
@@ -121,6 +122,12 @@ def _wizard_accounts(lang: str, handlers: dict):
                 except Exception as e:
                     print(ui.bad(str(e)))
         elif choice == "3":
+            try:
+                res = accounts.switch_best_profile("cli-manager")
+                print(ui.ok(f"Active best account: {res['active']} (score={res['score']}%)"))
+            except Exception as e:
+                print(ui.bad(str(e)))
+        elif choice == "4":
             sc = input(ui.bold("Scope (cli-manager / ide) [cli-manager]: ")).strip() or "cli-manager"
             nm = input(ui.bold("Profile name: ")).strip()
             if nm:
@@ -129,7 +136,7 @@ def _wizard_accounts(lang: str, handlers: dict):
                     print(ui.ok(f"Saved {sc} -> {nm}"))
                 except Exception as e:
                     print(ui.bad(str(e)))
-        elif choice == "4":
+        elif choice == "5":
             if not all_rows:
                 continue
             idx = input(ui.bold("Enter # to delete: ")).strip()
@@ -140,7 +147,7 @@ def _wizard_accounts(lang: str, handlers: dict):
                     print(ui.ok(f"Deleted {sc} -> {nm}"))
                 except Exception as e:
                     print(ui.bad(str(e)))
-        elif choice == "5" and "quota" in handlers:
+        elif choice == "6" and "quota" in handlers:
             handlers["quota"](SimpleNamespace(lang=lang, scope=None, name=None, json=False, quiet=False))
 
 
@@ -186,6 +193,7 @@ def run(lang: str, handlers: dict) -> int:
             ("12", "accounts", i18n.tr("m_accounts", lang) + " / " + i18n.tr("m_login", lang)),
             ("13", "quota", i18n.tr("m_quota", lang)),
             ("14", "clean-env", i18n.tr("m_clean_env", lang)),
+            ("15", "reset", i18n.tr("web_reset_all", lang)),
         ]
         rows = [[ui.bold(ui.info(num)), ui.bold(cmd), desc] for num, cmd, desc in items]
         print(ui.table(["#", "Command", "Description"], rows, alignments=["right", "left", "left"]))
@@ -231,6 +239,8 @@ def run(lang: str, handlers: dict) -> int:
             handlers["quota"](SimpleNamespace(lang=lang, scope=None, name=None, json=False, quiet=False))
         elif raw == "14" and "clean_env" in handlers:
             handlers["clean_env"](SimpleNamespace(lang=lang, json=False, quiet=False))
+        elif raw == "15" and "reset" in handlers:
+            handlers["reset"](SimpleNamespace(lang=lang, json=False, quiet=False))
         else:
             print(ui.warn(f"Unknown option: {raw}"))
 

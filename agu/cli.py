@@ -506,6 +506,26 @@ def cmd_accounts(args):
                 open_browser=not getattr(args, "no_browser", False),
                 on_url=lambda u: None if getattr(args, "json", False) else print(ui.info(f"Open in browser:\n  {u}")),
             )
+        elif action == "auto-switch":
+            out = accounts.switch_best_profile(scope)
+        elif action == "export":
+            data = accounts.export_profiles()
+            if name:
+                with open(name, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2)
+                out = {"ok": True, "path": name}
+            else:
+                out = data
+        elif action == "import":
+            if not name or not os.path.isfile(name):
+                raise accounts.AccountError("Usage: accounts <scope> import <file.json>")
+            with open(name, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+            out = accounts.import_profiles(payload)
+        elif action == "oauth-config":
+            if not name or not new_name:
+                raise accounts.AccountError("Usage: accounts <scope> oauth-config <client_id> <client_secret>")
+            out = accounts.save_oauth_client(name, new_name)
         else:
             raise accounts.AccountError(f"Unknown action: {action}")
     except Exception as e:
@@ -618,6 +638,16 @@ def cmd_clean_env(args):
     return 0
 
 
+def cmd_reset(args):
+    from . import auto
+    res = auto.reset_all()
+    if getattr(args, "json", False):
+        _emit_json(res)
+        return 0
+    print(ui.ok("All patches, localization, and proxy settings reverted."))
+    return 0
+
+
 def _add_common(p):
     p.add_argument("--lang", default=None, help="interface language")
     p.add_argument("--json", action="store_true", help="emit machine-readable JSON")
@@ -688,7 +718,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_vscode)
     p = _add_common(sub.add_parser("accounts", help="manage multi-account profiles"))
     p.add_argument("scope", choices=list(accounts.SCOPES))
-    p.add_argument("action", choices=["list", "ls", "login", "save", "use", "switch", "rename", "rm", "remove", "logout"])
+    p.add_argument("action", choices=["list", "ls", "login", "save", "use", "switch", "auto-switch", "rename", "rm", "remove", "logout", "export", "import", "oauth-config"])
     p.add_argument("name", nargs="?")
     p.add_argument("new_name", nargs="?")
     p.add_argument("--no-browser", action="store_true", help="print OAuth URL instead of opening browser")
@@ -708,6 +738,7 @@ def main(argv=None):
     p.add_argument("--upstream", default=None)
     p.set_defaults(fn=cmd_serve_proxy)
     _add_common(sub.add_parser("clean-env", help="remove stale HTTPS_PROXY/HTTP_PROXY vars")).set_defaults(fn=cmd_clean_env)
+    _add_common(sub.add_parser("reset", help="revert all L1/IDE/UI patches and proxy config")).set_defaults(fn=cmd_reset)
 
     args = ap.parse_args(argv)
     args.explicit_lang = getattr(args, "lang", None)
@@ -725,6 +756,7 @@ def main(argv=None):
             "accounts": cmd_accounts,
             "quota": cmd_quota,
             "clean_env": cmd_clean_env,
+            "reset": cmd_reset,
             "localize": cmd_localize,
             "verify": cmd_verify,
             "ui": cmd_ui,

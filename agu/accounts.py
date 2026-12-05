@@ -42,6 +42,23 @@ _OAUTH_SCOPES = (
     "https://www.googleapis.com/auth/userinfo.profile "
     "openid"
 )
+def save_oauth_client(client_id: str, client_secret: str) -> dict:
+    cid = (client_id or "").strip()
+    csec = (client_secret or "").strip()
+    if not cid or not csec:
+        raise AccountError("Both client_id and client_secret are required")
+    d = os.path.join(os.path.expanduser("~"), ".agu")
+    os.makedirs(d, exist_ok=True)
+    cfg = os.path.join(d, "oauth_client.json")
+    with open(cfg, "w", encoding="utf-8") as f:
+        json.dump({"client_id": cid, "client_secret": csec}, f, indent=2)
+    try:
+        os.chmod(cfg, 0o600)
+    except OSError:
+        pass
+    return {"ok": True, "path": cfg}
+
+
 def _get_oauth_client() -> tuple[str, str]:
     cid = os.environ.get("AGU_OAUTH_CLIENT_ID", "").strip()
     csec = os.environ.get("AGU_OAUTH_CLIENT_SECRET", "").strip()
@@ -56,7 +73,7 @@ def _get_oauth_client() -> tuple[str, str]:
                 return str(data["client_id"]), str(data["client_secret"])
         except Exception:
             pass
-    # Fallback: read from local Antigravity installation if present
+    # Fallback: read from local Antigravity installation (VS Code ext or language_server binary)
     import re
     from . import discovery
     for t in discovery.find_vscode_extensions():
@@ -66,12 +83,33 @@ def _get_oauth_client() -> tuple[str, str]:
             m_id = re.search(r"[0-9]{12}-[a-z0-9]{32}\.apps\.googleusercontent\.com", txt)
             m_sec = re.search(r"GOCSPX-[A-Za-z0-9_-]{24,36}", txt)
             if m_id and m_sec:
-                return m_id.group(0), m_sec.group(0)
+                cid, csec = m_id.group(0), m_sec.group(0)
+                try:
+                    save_oauth_client(cid, csec)
+                except OSError:
+                    pass
+                return cid, csec
+        except OSError:
+            pass
+    for t in discovery.find_language_server():
+        try:
+            with open(t.path, "rb") as f:
+                raw = f.read()
+            m_id = re.search(rb"[0-9]{12}-[a-z0-9]{32}\.apps\.googleusercontent\.com", raw)
+            m_sec = re.search(rb"GOCSPX-[A-Za-z0-9_-]{24,36}", raw)
+            if m_id and m_sec:
+                cid = m_id.group(0).decode("ascii")
+                csec = m_sec.group(0).decode("ascii")
+                try:
+                    save_oauth_client(cid, csec)
+                except OSError:
+                    pass
+                return cid, csec
         except OSError:
             pass
     raise AccountError(
         "Google OAuth client credentials not found. Set AGU_OAUTH_CLIENT_ID and AGU_OAUTH_CLIENT_SECRET "
-        "or save them to ~/.agu/oauth_client.json."
+        "or configure them in ~/.agu/oauth_client.json."
     )
 _USAGE_TIMEOUT = 15
 _USAGE_MAX_RESPONSE = 1024 * 1024
@@ -921,3 +959,81 @@ def login_oauth(
         raise AccountError(result_box["error"])
     tokens = exchange_oauth_code(result_box["code"], redirect_uri, verifier)
     return create_profile_from_tokens(tokens, name=name, activate=activate)
+
+
+def _score_quota_row(row: dict) -> float:
+    """Compute a comparable remaining-quota score (0..100) for auto-switching."""
+    if not row.get("ok") or row.get("status") in ("verify", "reauth", "region", "error"):
+        return -1.0
+    vals = []
+    for g in row.get("groups") or []:
+        for w in ("5h", "weekly"):
+            win = (g.get("windows") or {}).get(w)
+            if win and not win.get("disabled") and win.get("percent") is not None:
+                vals.append(float(win["percent"]))
+    if not vals:
+        return 0.0 if row.get("status") == "limited" else 50.0
+    if row.get("status") == "limited":
+        return 0.0
+    return sum(vals) / len(vals)
+
+
+def switch_best_profile(scope: str = "cli-manager") -> dict:
+    """Pick the saved profile with the highest healthy remaining quota and switch to it."""
+    if scope not in SCOPES:
+        raise AccountError(f"Unsupported scope: {scope}")
+    rows = fetch_quota(scope=scope).get(scope, [])
+    saved = [r for r in rows if not r.get("unsaved") and r.get("name") != "__UNSAVED__"]
+    if not saved:
+        raise AccountError(f"No saved profiles found in '{scope}'")
+    ranked = sorted(saved, key=lambda r: (_score_quota_row(r), not r.get("active", False)), reverse=True)
+    best = ranked[0]
+    best_score = _score_quota_row(best)
+    if best_score < 0:
+        raise AccountError(f"No healthy profile available in '{scope}' ({best.get('issue') or best.get('status')})")
+    if best.get("active"):
+        return {"ok": True, "scope": scope, "active": best["name"], "already_best": True, "score": round(best_score, 1)}
+    switch_profile(scope, best["name"])
+    return {"ok": True, "scope": scope, "active": best["name"], "already_best": False, "score": round(best_score, 1)}
+
+
+def export_profiles() -> dict:
+    """Export all saved profiles across scopes as a portable JSON dict."""
+    out: dict[str, dict] = {}
+    for sc in SCOPES:
+        d = _profiles_dir(sc)
+        sc_map = {}
+        for fn in sorted(os.listdir(d)):
+            if fn.endswith(".json"):
+                name = fn[:-5]
+                with open(os.path.join(d, fn), "r", encoding="utf-8") as f:
+                    sc_map[name] = json.load(f)
+        out[sc] = sc_map
+    return {"version": 1, "exported_at": time.time(), "profiles": out}
+
+
+def import_profiles(payload: dict, overwrite: bool = False) -> dict:
+    """Import profiles from an exported JSON dict."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("profiles"), dict):
+        raise AccountError("Invalid profiles export payload")
+    imported = []
+    skipped = []
+    for sc, items in payload["profiles"].items():
+        if sc not in SCOPES or not isinstance(items, dict):
+            continue
+        for raw_name, bundle in items.items():
+            if not isinstance(bundle, dict):
+                continue
+            name = _sanitize_profile_name(raw_name)
+            p = _profile_path(sc, name)
+            if os.path.exists(p) and not overwrite:
+                skipped.append(f"{sc}:{name}")
+                continue
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(bundle, f, indent=2)
+            try:
+                os.chmod(p, 0o600)
+            except OSError:
+                pass
+            imported.append(f"{sc}:{name}")
+    return {"ok": True, "imported": imported, "skipped": skipped}

@@ -151,3 +151,60 @@ def run(localize_lang: str | None = None, lang: str = "en") -> dict:
     except Exception:
         pass
     return {"ok": ok, "log": log}
+
+
+def reset_all() -> dict:
+    """Revert all L1/IDE/VS Code/UI patches, clear proxy config, and clean stale env vars."""
+    from . import ide_patch, localizer
+    log = {}
+    if binary.app_running():
+        log["quit"] = quit_app()
+
+    l1_res = []
+    for t in discovery.find_language_server():
+        try:
+            st = binary.restore(t.path, resign=True)
+            l1_res.append({"path": t.path, "ok": True, "patched": st.patched})
+        except Exception as e:
+            l1_res.append({"path": t.path, "ok": False, "error": str(e)})
+    log["l1"] = l1_res
+
+    ide_res = []
+    for t in discovery.find_ide_main_js():
+        try:
+            st = ide_patch.restore_ide_main(t.path)
+            ide_res.append({"path": t.path, "ok": True, "patched": st.patched})
+        except Exception as e:
+            ide_res.append({"path": t.path, "ok": False, "error": str(e)})
+    log["ide"] = ide_res
+
+    vsc_res = []
+    for t in discovery.find_vscode_extensions():
+        try:
+            st = ide_patch.restore_vscode_ext(t.path)
+            vsc_res.append({"path": t.path, "ok": True, "patched": st.patched})
+        except Exception as e:
+            vsc_res.append({"path": t.path, "ok": False, "error": str(e)})
+    log["vscode"] = vsc_res
+
+    apps = discovery.find_app()
+    if apps:
+        ap = discovery.asar_in(apps[0].path)
+        if ap:
+            bak = ap + ".orig"
+            if os.path.exists(bak):
+                import shutil
+                shutil.copy2(bak, ap)
+                log["localize"] = {"ok": True, "detail": f"restored from {bak}"}
+            else:
+                log["localize"] = localizer.restore(ap)
+
+    pfile = os.path.expanduser("~/.agu_proxy")
+    if os.path.isfile(pfile):
+        try:
+            os.unlink(pfile)
+            log["proxy_file"] = "removed"
+        except OSError as e:
+            log["proxy_file"] = str(e)
+    log["clean_env"] = network.clean_stale_env()
+    return {"ok": True, "log": log}
